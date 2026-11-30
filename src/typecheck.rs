@@ -6502,6 +6502,7 @@ fn definite_conversion_obstruction(obstruction: &str) -> bool {
     matches!(
         obstruction,
         "distinct-canonical-universes"
+            | "universe-partition-counterexample"
             | "distinct-Nat-literals"
             | "rigid-value-constructor-mismatch"
             | "distinct-opaque-proposition-types"
