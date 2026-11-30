@@ -1,0 +1,100 @@
+name: Verify semantic name membership against pinned Lean
+on:
+  push:
+    branches: [test/export-semantic-name-membership-20261201]
+    paths: ['.github/workflows/export-semantic-name-membership.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate exact composed binary and both guard sources
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run/controls evidence-run/target/release
+          test "$(git hash-object .github/experiments/arena-semantic-name-membership.py)" = 9ed472de4ad7e70dcc4dae8c50ba1c568ce93474
+          test "$(git hash-object .github/experiments/arena-unicode-membership.py)" = 0e9681db8d0ee1ce55a7d448c9b11e8d721ded15
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15425399214/zip > "$RUNNER_TEMP/composed.zip"
+          printf '%s  %s\n' cb5e04b11660cc718dfbc9894dfc3a6679c9c4c28112b98ee380fb3919ffb3f8 "$RUNNER_TEMP/composed.zip" | sha256sum -c -
+          cp .github/experiments/arena-semantic-name-membership.py evidence-run/arena.py
+          cp .github/experiments/arena-unicode-membership.py evidence-run/original.py
+          cp arena-flags.json evidence-run/
+          git rev-parse HEAD > evidence-run/harness.txt
+          python3 - <<'PY'
+          import hashlib,io,json,os,pathlib,tarfile,zipfile,copy
+          p=pathlib.Path('evidence-run')
+          z=zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'composed.zip')
+          assert z.testzip() is None
+          exe=z.read('candidate')
+          assert hashlib.sha256(exe).hexdigest()=='6dbb5b34d340a145ebd8e28744dd865da9534f8948252646e6be624f6fcbe4e0'
+          target=p/'target/release/metatron-kernel';target.write_bytes(exe);target.chmod(0o755)
+          assert hashlib.sha256((p/'arena-flags.json').read_bytes()).hexdigest()=='ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c'
+          assert hashlib.sha256((p/'arena.py').read_bytes()).hexdigest()=='5581f3fcbc2b006729cfe88ecf805abab5dda68add757b948ec00189cf8e200b'
+          a=zipfile.ZipFile(io.BytesIO(z.read('current-corpus.zip')))
+          assert a.testzip() is None
+          t=tarfile.open(fileobj=io.BytesIO(a.read('lean-arena-tests.tar.gz')))
+          raw=t.extractfile('good/tutorial/044_natDef.ndjson').read()
+          assert hashlib.sha256(raw).hexdigest()=='0de4014d0d62dd1b1f3acd31692d81972346206a4e0e376d79622cc78fcac5fe'
+          rows=[json.loads(l) for l in raw.splitlines()]
+          pos=next(i for i,r in enumerate(rows) if 'inductive' in r)
+          assert rows[pos]['inductive']['types'][0]['name']==1 and rows[pos+1]['in']==20 and rows[pos+2]['def']['name']==20
+          rows[pos+1]['in']=21;rows[pos+2]['def']['name']=21;rows[pos+2]['def']['all']=[21]
+          alias=copy.deepcopy(rows[1]);alias['in']=20;rows.insert(pos,alias)
+          rows[pos+1]['inductive']['types'][0]['all']=[20];rows[pos+1]['inductive']['recs'][0]['all']=[20]
+          def enc(rs):return ''.join(json.dumps(r,separators=(',',':'))+'\n' for r in rs).encode()
+          equal=enc(rows)
+          wrong=copy.deepcopy(rows);wrong[pos]['str']['str']='DifferentFamily';different=enc(wrong)
+          assert hashlib.sha256(equal).hexdigest()=='a88e22a822af54adb1a16259a5e61d815fbbbaf97e184b171b708e42209ccdeb'
+          assert hashlib.sha256(different).hexdigest()=='32fa9efbdfc532060b261994b2b2c47d91ba738188d124534b6384f2dfea92c0'
+          for n,b in [('original-natDef',raw),('equal-name-alias',equal),('different-name-alias',different)]:
+              (p/'controls'/(n+'.ndjson')).write_bytes(b)
+          PY
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/lean-kernel-arena/cef269dcb1117a1986ac45e08b6d4ddf1efa6d94/tests/bugs/inductive-split-all.ndjson -o evidence-run/controls/split-all.ndjson
+          test "$(git hash-object evidence-run/controls/split-all.ndjson)" = 5809543d9212def240adb9748d820d36f00c5085
+      - name: Independent native oracle at the fixture's exact Lean revision
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4-pr-releases:pr-release-16595-a8ad4db
+          "$HOME/.elan/bin/elan" run leanprover/lean4-pr-releases:pr-release-16595-a8ad4db lean --version > evidence-run/oracle.txt
+          grep -q a8ad4db evidence-run/oracle.txt
+      - name: Replay alias metamorphic controls and retain raw verdicts
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, sys
+          p=pathlib.Path('evidence-run')
+          expected={'original-natDef':(0,0,0),'equal-name-alias':(0,1,2),'different-name-alias':(1,1,1)}
+          rows=[]
+          for name, targets in expected.items():
+              f=p/'controls'/(name+'.ndjson');raw=f.read_bytes()
+              results={}
+              for label,cmd in [('official',['elan','run','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db','leanchecker','--from-export',str(f)]),('old',[sys.executable,str(p/'original.py')]),('fixed',[sys.executable,str(p/'arena.py')])]:
+                  r=subprocess.run(cmd,input=raw,capture_output=True,timeout=120)
+                  results[label]={'exit':r.returncode,'stdout':r.stdout.decode(errors='replace'),'stderr':r.stderr.decode(errors='replace')}
+              row={'name':name,'sha256':hashlib.sha256(raw).hexdigest(),'expected':targets,'results':results}
+              rows.append(row);print('CONTROL',json.dumps(row),flush=True)
+          raw=(p/'controls/split-all.ndjson').read_bytes()
+          r=subprocess.run([sys.executable,str(p/'arena.py')],input=raw,capture_output=True,timeout=120)
+          rows.append({'name':'split-all','sha256':hashlib.sha256(raw).hexdigest(),'fixed_exit':r.returncode,'stderr':r.stderr.decode(errors='replace')})
+          (p/'controls.json').write_text(json.dumps(rows,indent=2)+'\n')
+          for row in rows[:3]:
+              assert tuple(row['results'][label]['exit'] for label in ('official','old','fixed'))==tuple(row['expected']),row
+          assert rows[3]['fixed_exit']==1,rows[3]
+          print('SEMANTIC_NAME_GUARD_QUALIFIED_BOUNDED',flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-semantic-name-guard
+          path: evidence-run/
+          retention-days: 60
