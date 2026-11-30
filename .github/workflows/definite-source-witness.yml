@@ -1,0 +1,234 @@
+name: Qualify definite source witnesses against exact consequential release
+on:
+  push:
+    branches: [test/renovation-definite-source-witness-20261201]
+    paths: ['.github/workflows/definite-source-witness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Authenticate exact release parent and immutable evidence
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=ea3b8747bd53ae564ceed0984cfe26531180dd31
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = a5557c63518f7705359e9569ba42a67c433ffc59
+          test "$(git hash-object .github/experiments/consequential-source-refutation.py)" = b66f2267013e65ee7c7ea45fc64ba78df56d4293
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > evidence-run/harness.txt
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15433925567/zip > evidence-run/parent.zip
+          printf '%s  %s\n' 12c6913b560dc1461baf9c1071a250e6aeba21b5bb68b9ea6335be0a66967876 evidence-run/parent.zip | sha256sum -c -
+          cargo build --locked --release --features diagnostics > evidence-run/baseline-build.log 2>&1
+          cp target/release/metatron-kernel evidence-run/baseline
+      - name: Build unchanged source-witness candidate
+        run: |
+          set -euo pipefail
+          python3 .github/experiments/consequential-source-refutation.py
+          git add src
+          git diff --cached -- src > evidence-run/candidate.patch
+          git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
+          tar -czf evidence-run/candidate-source.tar.gz src
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1 || { tail -100 evidence-run/build.log; exit 101; }
+          sha256sum evidence-run/baseline target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
+      - name: Install exact independent reference checker
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4-pr-releases:pr-release-16595-a8ad4db
+          "$HOME/.elan/bin/elan" run leanprover/lean4-pr-releases:pr-release-16595-a8ad4db lean --version > evidence-run/oracle-version.txt
+      - name: Independently certify any refinement of an existing exact fixture expectation
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess
+          O=pathlib.Path('evidence-run')
+          env={k:v for k,v in os.environ.items() if not k.startswith(('NUCLEUS_','METATRON_'))}
+          env.update(json.loads(pathlib.Path('arena-flags.json').read_text()))
+          rows=[];violations=[];edits=[]
+          pattern=re.compile(r'\bcheck\("([^"]+)",\s*2\)')
+          for test in sorted(pathlib.Path('tests').glob('*.rs')):
+              source=test.read_text()
+              dirs=set(re.findall(r'"(tests/fixtures/[^"]+)"',source))
+              if len(dirs)!=1:continue
+              directory=pathlib.Path(next(iter(dirs)))
+              if not directory.is_dir():continue
+              for match in list(pattern.finditer(source)):
+                  name=match[1];p=directory/(name+'.ndjson')
+                  if not p.is_file():continue
+                  raw=p.read_bytes()
+                  if b'"version":"3.2.0"' not in raw.splitlines()[0].replace(b' ',b''):continue
+                  def check(bin):
+                      r=subprocess.run([str(pathlib.Path(bin).resolve())],input=raw,capture_output=True,env=env,timeout=120)
+                      return r.returncode,r.stderr.decode(errors='replace')
+                  before,_=check(O/'baseline')
+                  after,err=check('target/release/metatron-kernel')
+                  if before!=2:violations.append([str(p),'unexpected baseline',before]);continue
+                  if after==2:continue
+                  # Never relax an exact test based on a guessed invalidity.
+                  # Every changed expected verdict requires the actual old
+                  # exit, new source-local refutation, and independent
+                  # reference rejection of these exact bytes.
+                  q=subprocess.run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db','leanchecker','--from-export',str(p)],capture_output=True,timeout=120)
+                  out=q.stdout.decode(errors='replace');stderr=q.stderr.decode(errors='replace')
+                  row={'file':str(p),'test':str(test),'sha256':hashlib.sha256(raw).hexdigest(),'before':before,'exit':after,'stderr':err,'official':q.returncode,'official_stdout':out,'official_stderr':stderr}
+                  rows.append(row);print('EXACT_FIXTURE',json.dumps(row),flush=True)
+                  if after==1 and 'NUCLEUS_RENOVATION_REFUTATION: source-' in err and q.returncode==1 and ('rejects the solution' in out or 'Invalid constructor' in out):
+                      edits.append((test,match[0],match[0][:-2]+'1)'))
+                  else:violations.append(row)
+          (O/'fixture-refinements.json').write_text(json.dumps(rows,indent=2)+'\n')
+          (O/'fixture-violations.json').write_text(json.dumps(violations,indent=2)+'\n')
+          assert not violations,violations
+          assert any(r['file'].endswith('/wrong-owner.ndjson') for r in rows),rows
+          for test,old,new in edits:
+              source=test.read_text();assert source.count(old)==1,(test,old)
+              test.write_text(source.replace(old,new))
+          PY
+          git diff -- tests > evidence-run/test-expectation-refinements.patch
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1 || { tail -160 evidence-run/rust-tests.log; exit 101; }
+          python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
+      - name: Replay receiving-end pairs and every protected cohort
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections,hashlib,io,json,os,pathlib,subprocess,tarfile,time,zipfile
+          O=pathlib.Path('evidence-run')
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def arc(raw):
+              z=zipfile.ZipFile(io.BytesIO(raw));assert z.testzip() is None;return z
+          def inputs(raw):
+              z=arc(raw)
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  return {m.name.split('/',1)[1].removesuffix('.ndjson'):t.extractfile(m).read() for m in t.getmembers() if m.isfile() and m.name.endswith('.ndjson')}
+          def save(n,v):(O/n).write_text(json.dumps(v,indent=2,sort_keys=True)+'\n')
+          def run(raw):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3','arena.py'],input=raw,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace'),round(time.monotonic()-start,6)
+              except subprocess.TimeoutExpired:return 124,'TIMEOUT',round(time.monotonic()-start,6)
+          parent=arc((O/'parent.zip').read_bytes());assert parent.read('violations.json').strip()==b'[]'
+          f=arc(parent.read('frontier.zip'));rec=arc(parent.read('recursion.zip'));names=arc(parent.read('names.zip'));z=arc(f.read('parent.zip'))
+          proj=arc(z.read('projection.zip'));quot=arc(z.read('quotient.zip'))
+          census=arc(proj.read('census.zip'));qual=arc(census.read('qualified.zip'))
+          pk=arc(qual.read('base.zip'));k=arc(pk.read('base.zip'));identity=arc(k.read('base.zip'))
+          iota=arc(identity.read('base.zip'));comp=arc(iota.read('composition.zip'));ordinary=arc(comp.read('base.zip'));old=arc(ordinary.read('prior-qualification.zip'))
+          latest=inputs(z.read('current-corpus.zip'))
+          cohorts={'latest':latest,'preview':inputs(census.read('corpus.zip')),'current':inputs(ordinary.read('test-tarball.zip')),'prior':inputs(old.read('tarball.zip'))}
+          assert len(latest)==371
+          pairs=[];violations=[];d=O/'paired-controls';d.mkdir()
+          def control(name,raw,official,permitted,pin=True):
+              path=d/(name+'.ndjson');path.write_bytes(raw)
+              code,err,secs=run(raw)
+              actual=None;out='';serr=''
+              if pin:
+                  p=subprocess.run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db','leanchecker','--from-export',str(path)],capture_output=True,timeout=120)
+                  actual=p.returncode;out=p.stdout.decode(errors='replace');serr=p.stderr.decode(errors='replace')
+                  if (actual==0)!=(official==0):violations.append(['oracle',name,actual,official])
+              if code not in permitted:violations.append(['pair',name,code,sorted(permitted)])
+              row={'name':name,'sha256':digest(raw),'exit':code,'official_expected':official,'official_exit':actual,'official_stdout':out,'official_stderr':serr,'stderr':err}
+              pairs.append(row);save('paired-controls.json',pairs);print('PAIR',json.dumps(row),flush=True)
+          # Recheck the parent exact paired inputs, and require preserved
+          # decisive results rather than relaxing any earlier oracle case.
+          for r in json.loads(parent.read('paired-controls.json')):
+              path='paired-controls/'+r['name']+'.ndjson'
+              raw=parent.read(path) if path in parent.namelist() else latest[r['name']]
+              assert digest(raw)==r['sha256']
+              if 'official_expected' in r:
+                  exp=r['official_expected'];allowed={r['exit']} if r['exit'] in (0,1) else ({0,2} if exp==0 else {1,2})
+                  control(r['name'],raw,exp,allowed,pin=r.get('official_exit') is not None)
+              else:
+                  exp=r['expected'];control(r['name'].replace('/','-'),raw,0 if exp=='accept' else 1,{r['exit']} if r['exit'] in (0,1) else {1,2},pin=False)
+          # Prospective same-receiver pairs. Change just one source datum,
+          # requiring a genuine contradiction, not a failed reconstruction.
+          for case in ['renovation/055_PPair','tutorial/044_natDef']:
+              raw=latest[case]
+              for kind in ['wrong-owner','wrong-index','wrong-rule-fields','wrong-telescope-count','loose-bvar','unbound-universe']:
+                  rs=[json.loads(l) for l in raw.splitlines()]
+                  b=[r['inductive'] for r in rs if 'inductive' in r][-1]
+                  ctor=b['ctors'][-1]
+                  ix=next(j for j,r in enumerate(rs) if r.get('inductive') is b)
+                  if kind=='wrong-owner':ctor['induct']=ctor['name']
+                  elif kind=='wrong-index':ctor['cidx']+=1
+                  elif kind=='wrong-rule-fields':b['recs'][0]['rules'][-1]['nfields']+=1
+                  elif kind=='wrong-telescope-count':ctor['numFields']+=1
+                  elif kind=='loose-bvar':
+                      n=next((r['ie'] for r in rs[:ix] if r.get('bvar')==0),None)
+                      if n is None:continue
+                      ctor['type']=n
+                  else:
+                      rp=b['recs'][0]['levelParams'][0]
+                      lv=next((r['il'] for r in rs[:ix] if r.get('param')==rp),None)
+                      n=next((r['ie'] for r in rs[:ix] if r.get('sort')==lv),None)
+                      if n is None:continue
+                      ctor['type']=n
+                  bad=('\n'.join(json.dumps(r,separators=(',',':')) for r in rs)+'\n').encode()
+                  control(case.replace('/','-')+'-'+kind,bad,1,{1,2})
+          # Exact parent controls preserve old decisive verdicts. These
+          # receipts are already paired with pinned reference outcomes.
+          ctr=[];seen=set()
+          for a,prefix in ((proj,'controls/'),(quot,'controls/'),(f,'new-controls/'),(rec,'new-controls/')):
+              for r in json.loads(a.read('controls.json')):
+                  path=prefix+r['name']+'.ndjson'
+                  if path not in a.namelist():continue
+                  raw=a.read(path);assert digest(raw)==r['sha256']
+                  if r['sha256'] in seen:continue
+                  seen.add(r['sha256']);code,err,_=run(raw)
+                  allowed={1,2} if r.get('authority_withdrawal') else ({0,2} if r['official']==0 else {1,2})
+                  if code not in allowed or (r['exit'] in (0,1) and code!=r['exit']):violations.append(['control',r['name'],r['exit'],code])
+                  ctr.append({'name':r['name'],'sha256':r['sha256'],'exit':code,'allowed':sorted(allowed),'stderr':err})
+          bad=arc(z.read('quotient-falsifier.zip')).read('controls/equivalent-max-order.ndjson')
+          assert digest(bad)=='531e5fdfb708f73257dc5c9728ae49643a8f9766a7f308a38cad82b65f4db703'
+          code,err,_=run(bad);ctr.append({'name':'equivalent-max-order','sha256':digest(bad),'exit':code,'allowed':[1,2]})
+          if code not in (1,2):violations.append(['control','equivalent-max-order',code])
+          save('controls.json',ctr)
+          summaries={}
+          for cohort,ins in cohorts.items():
+              prior={r['name']:r for r in json.loads(parent.read(cohort+'-rows.json'))}
+              assert set(ins)==set(prior)
+              rows=[]
+              for n,raw in ins.items():
+                  r=prior[n];assert digest(raw)==r['sha256']
+                  code,err,secs=run(raw);exp=r['expected'];before=r['exit']
+                  if code not in {'accept':{0,2},'reject':{1,2},'either':{0,1,2}}[exp] or (before in (0,1) and code!=before):violations.append([cohort,n,before,code,exp])
+                  row={'name':n,'sha256':digest(raw),'expected':exp,'before':before,'exit':code,'stderr':err,'seconds':secs}
+                  rows.append(row)
+                  with (O/(cohort+'-rows.jsonl')).open('a') as h:h.write(json.dumps(row)+'\n')
+              summary={'count':len(rows),'counts':dict(collections.Counter(r['exit'] for r in rows)),
+                       'changes':[{k:r[k] for k in ('name','before','exit','expected','stderr')} for r in rows if r['exit']!=r['before']]}
+              summaries[cohort]=summary;save(cohort+'-rows.json',rows);print('COHORT',cohort,json.dumps(summary),flush=True)
+          save('summary.json',summaries);save('violations.json',violations)
+          assert not violations,violations
+          assert summaries['latest']['counts'].get(0,0)>=145 and summaries['latest']['counts'].get(1,0)>69
+          print('DEFINITE_SOURCE_WITNESSES_QUALIFIED',flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-definite-source-witness
+          path: |
+            evidence-run/*.json
+            evidence-run/*.jsonl
+            evidence-run/*.log
+            evidence-run/*.txt
+            evidence-run/*.patch
+            evidence-run/*.sha256
+            evidence-run/candidate-source.tar.gz
+            evidence-run/paired-controls/
+          retention-days: 60
