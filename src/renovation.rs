@@ -282,7 +282,18 @@ pub(crate) fn check<R: BufRead>(reader:R, verified_header:bool)->Checked<Outcome
     check_inner(reader,verified_header,None)
 }
 
+thread_local!{
+    static BOUNDED_NATIVE_LITERAL_EXPANSION:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
+}
+pub(crate) fn native_literal_expansion_allowed(number:&crate::nat::BigNat)->bool{
+    !BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.get()) ||
+        number.compare(&crate::nat::BigNat::parse_decimal("256").expect("fixed bound"))
+            !=std::cmp::Ordering::Greater
+}
 pub(crate) fn check_native<R:BufRead>(reader:R,header:&str)->Checked<Outcome>{
+    struct Restore(bool);
+    impl Drop for Restore{fn drop(&mut self){BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.set(self.0));}}
+    let _restore=Restore(BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.replace(true)));
     if !verified_header(header) {return Err("invalid native metadata");}
     let meta=unique_json::parse(header).map_err(|_|"invalid native metadata")?;
     if meta.pointer("/meta/format/version").and_then(Value::as_str)!=Some("3.2.0"){

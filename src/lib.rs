@@ -48,7 +48,7 @@ pub fn run<R: BufRead>(mut reader: R) -> Verdict {
             return Verdict::Error;
         }
         let result=if version.as_deref()==Some("3.2.0") {
-            renovation::check_native(tail,&header)
+            level::with_renovated_levels(||renovation::check_native(tail,&header))
         } else {
             renovation::check(tail,verified_header)
         };

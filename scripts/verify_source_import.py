@@ -119,6 +119,23 @@ def main():
                 or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
             print("Invalid renovation composition qualification lineage", file=sys.stderr)
             return 1
+    frontier_path = root / "evidence/renovation-semantic-frontier-qualification-20261201.json"
+    if frontier_path.exists():
+        previous = manifest
+        if not composed_path.exists():
+            print("Missing parent renovation composition qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(frontier_path.read_text())
+        changed = {"src/level.rs", "src/lib.rs", "src/machine.rs", "src/renovation.rs",
+                   "src/renovation/nullary.rs", "src/renovation/nullary/composite.rs",
+                   "src/renovation/nullary/parametric.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(composed_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid semantic frontier qualification lineage", file=sys.stderr)
+            return 1
     expected = manifest["runtime_files"]
     actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
     actual.update(("Cargo.toml", "Cargo.lock", "arena.py", "arena-flags.json"))

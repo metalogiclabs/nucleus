@@ -2971,6 +2971,7 @@ impl<'a> Machine<'a> {
     // key copying/hashing. Recursive demands charge their shared owner;
     // ordinary iota still respects the caller's local bound.
     fn native_nat_predecessor(&self, number: &crate::nat::BigNat, budget: usize) -> Option<Closure> {
+        if !crate::renovation::native_literal_expansion_allowed(number){return None;}
         let cost=number.limb_count().checked_mul(8)?.checked_add(1)?;
         match self.exposure_fuel.get() {
             Some(remaining) => {
