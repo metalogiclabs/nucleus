@@ -1,0 +1,154 @@
+name: Renovation semantic frontier - independently ablate and qualify
+on:
+  push:
+    branches: [test/renovation-level-literal-eta-214fbb2c]
+    paths: ['.github/workflows/renovation-semantic-frontier.yml', '.github/experiments/renovation-semantic-frontier.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [level, literal, eta, combined]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Verify exact official Arena parent and frozen receipts
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=ebee4f8bfa92c6c4d249ce903ad54dadec3e8f7a
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = 4d4f626b4b8f715aaa9cbeef88b5a357ed916382
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > evidence-run/harness.txt
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15425399214/zip > evidence-run/parent.zip
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15428741556/zip > evidence-run/live-site.zip
+          printf '%s  %s\n' cb5e04b11660cc718dfbc9894dfc3a6679c9c4c28112b98ee380fb3919ffb3f8 evidence-run/parent.zip 475695f5b70b6b652ce915280d81ad0ca18b4c8d9ecf793f7e60b146ddaf8c73 evidence-run/live-site.zip | sha256sum -c -
+      - name: Build variant and run native regressions
+        run: |
+          set -euo pipefail
+          python3 .github/experiments/renovation-semantic-frontier.py "$VARIANT"
+          git diff -- src > evidence-run/candidate.patch
+          git add src
+          git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
+          tar -czf evidence-run/candidate-source.tar.gz src
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1
+          python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
+      - name: Replay official receipts with variant and protect prior decisive results
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections,hashlib,io,json,os,pathlib,subprocess,tarfile,time,zipfile
+          O=pathlib.Path('evidence-run');variant=os.environ['VARIANT']
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def arc(raw):
+              z=zipfile.ZipFile(io.BytesIO(raw));assert z.testzip() is None;return z
+          def openzip(name):return arc((O/name).read_bytes())
+          def inputs(raw):
+              z=arc(raw)
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  return {m.name.split('/',1)[1].removesuffix('.ndjson'):t.extractfile(m).read() for m in t.getmembers() if m.isfile() and m.name.endswith('.ndjson')}
+          def save(name,val):(O/name).write_text(json.dumps(val,indent=2,sort_keys=True)+'\n')
+          def run(raw):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3','arena.py'],input=raw,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace'),round(time.monotonic()-start,6)
+              except subprocess.TimeoutExpired:return 124,'TIMEOUT',round(time.monotonic()-start,6)
+          z=openzip('parent.zip');site=json.loads(openzip('live-site.zip').read('results.json'))
+          assert site['meta']['git_revision']=='214fbb2cdaa9425194537f9c97f57e94bdaa46cc'
+          assert next(c for c in site['checkers'] if c['name']=='nucleus')['rev']=='ebee4f8bfa92c6c4d249ce903ad54dadec3e8f7a'
+          tests={r['name']:r for r in site['tests']}
+          live={r['test']:r['exit_code'] for r in site['results'] if r['checker']=='nucleus'}
+          latest=inputs(z.read('current-corpus.zip'));assert len(latest)==371
+          cohorts={'latest':latest}
+          proj=arc(z.read('projection.zip'));quot=arc(z.read('quotient.zip'))
+          census=arc(proj.read('census.zip'));qual=arc(census.read('qualified.zip'))
+          pk=arc(qual.read('base.zip'));k=arc(pk.read('base.zip'));identity=arc(k.read('base.zip'))
+          iota=arc(identity.read('base.zip'));comp=arc(iota.read('composition.zip'));ordinary=arc(comp.read('base.zip'));old=arc(ordinary.read('prior-qualification.zip'))
+          if variant=='combined':
+              cohorts.update(preview=inputs(census.read('corpus.zip')),current=inputs(ordinary.read('test-tarball.zip')),prior=inputs(old.read('tarball.zip')))
+          summaries={};violations=[]
+          for cohort,ins in cohorts.items():
+              before={r['name']:r for r in json.loads(z.read(cohort+'-rows.json'))};assert set(ins)==set(before)
+              rows=[]
+              for name,raw in ins.items():
+                  r=before[name];assert digest(raw)==r['sha256']
+                  if cohort=='latest':assert tests[name]['sha256']==r['sha256'] and live[name]==r['exit'] and tests[name]['outcome']==r['expected']
+                  # Retain original source verdicts, including correct negatives.
+                  code,err,seconds=run(raw)
+                  allowed={'accept':{0,2},'reject':{1,2},'either':{0,1,2}}[r['expected']]
+                  if code not in allowed or (r['exit'] in (0,1) and code!=r['exit']):
+                      violations.append([cohort,name,r['exit'],code,r['expected']])
+                  row={'name':name,'sha256':r['sha256'],'expected':r['expected'],'before':r['exit'],'exit':code,'stderr':err,'seconds':seconds}
+                  rows.append(row)
+                  with (O/(cohort+'-rows.jsonl')).open('a') as f:f.write(json.dumps(row)+'\n')
+              summary={'count':len(rows),'counts':dict(collections.Counter(r['exit'] for r in rows)),
+                       'changes':[{k:r[k] for k in ('name','before','exit','expected')} for r in rows if r['exit']!=r['before']]}
+              summaries[cohort]=summary;save(cohort+'-rows.json',rows)
+              print('COHORT',cohort,json.dumps(summary),flush=True)
+          save('summary.json',summaries)
+          # Recheck the exact previously protected controls, including the
+          # quotient replay counterexample from the rejected experiment.
+          ctr=[];seen=set()
+          for p in (proj,quot):
+              for r in json.loads(p.read('controls.json')):
+                  raw=p.read('controls/'+r['name']+'.ndjson');assert digest(raw)==r['sha256']
+                  if r['sha256'] in seen:continue
+                  seen.add(r['sha256']);code,err,_=run(raw)
+                  if code not in ({0,2} if r['official']==0 else {1,2}) or (r['exit'] in (0,1) and code!=r['exit']):
+                      violations.append(['protected-control',r['name'],r['exit'],code,r['official']])
+                  ctr.append({'name':r['name'],'sha256':r['sha256'],'exit':code,'official':r['official']})
+          bad=arc(z.read('quotient-falsifier.zip')).read('controls/equivalent-max-order.ndjson')
+          assert digest(bad)=='531e5fdfb708f73257dc5c9728ae49643a8f9766a7f308a38cad82b65f4db703'
+          code,_,_=run(bad);ctr.append({'name':'equivalent-max-order','sha256':digest(bad),'exit':code,'official':1})
+          if code not in (1,2):violations.append(['protected-control','equivalent-max-order',code])
+          # Source-derived literal/eta authority withdrawal controls.
+          def mutate(raw,fn):
+              rs=[json.loads(l) for l in raw.splitlines()];fn(rs)
+              return ('\n'.join(json.dumps(r,separators=(',',':')) for r in rs)+'\n').encode()
+          def natblock(rs):return next(r['inductive'] for r in rs if 'inductive' in r)
+          def rename_nat(rs):next(r['str'] for r in rs if r.get('str',{}).get('str')=='Nat')['str']='N'
+          def drop_succ(rs):natblock(rs)['ctors'].pop()
+          def unsafe_succ(rs):natblock(rs)['ctors'][1]['isUnsafe']=True
+          def forge_rule(rs):natblock(rs)['recs'][0]['rules'][1]['rhs']=natblock(rs)['recs'][0]['rules'][0]['rhs']
+          def bad_literal(rs):next(r for r in rs if 'natVal' in r)['natVal']='00'
+          def no_eta(rs):natblock(rs)['types'][0]['hasEta']=False
+          control_dir=O/'new-controls';control_dir.mkdir()
+          fixtures=[]
+          n=latest['tutorial/101_aNatLit']
+          for label,f in [('nat-wrong-name',rename_nat),('nat-missing-succ',drop_succ),('nat-unsafe-succ',unsafe_succ),('nat-forged-step',forge_rule),('nat-noncanonical-decimal',bad_literal)]:
+              fixtures.append((label,mutate(n,f)))
+          fixtures.append(('unit-withdraw-eta',mutate(latest['renovation/078_eUnitEq'],no_eta)))
+          for name,raw in fixtures:
+              (control_dir/(name+'.ndjson')).write_bytes(raw)
+              code,err,_=run(raw);ctr.append({'name':name,'sha256':digest(raw),'exit':code,'authority_withdrawal':True})
+              # A missing/malformed certificate cannot authorize acceptance.
+              if code not in (1,2):violations.append(['authority-withdrawal',name,code])
+          save('controls.json',ctr);save('violations.json',violations)
+          print('CONTROLS',json.dumps(ctr),flush=True)
+          assert not violations,violations
+          print('FRONTIER_QUALIFIED_BOUNDED',variant,flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-renovation-frontier-${{ matrix.variant }}
+          path: evidence-run/
+          retention-days: 60
