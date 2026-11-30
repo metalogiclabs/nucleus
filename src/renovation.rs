@@ -334,6 +334,12 @@ fn check_inner<R: BufRead>(reader: R, verified_header: bool, native_meta:Option<
         }
     }
     if !exprs.dense() { return Err("missing expression IDs"); }
+    // A checked source contradiction is distinct from unsupported admission.
+    if native_meta.is_some(){
+        if let Some(reason)=whole_export.as_ref().and_then(|rows|nullary::source_refutation(rows)){
+            return Ok(Outcome::Reject(reason));
+        }
+    }
     // Whole-export admission remains unchanged, including strict table checks.
     if whole_export.as_ref().is_some_and(|rows| nullary::admits(rows)) {
         Ok(Outcome::AcceptReconstructed)
