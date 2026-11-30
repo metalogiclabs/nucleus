@@ -166,6 +166,27 @@ fn leq(a:&U,b:&U,fuel:&mut Budget,depth:usize)->Option<bool>{
 '''
     p.write_text(s[:start]+original.replace("leq(","leq_sufficient(")+wrapper+s[end:])
 if variant in ("literal","combined"):
+    # Exact literal typing does not license an arbitrarily deep
+    # constructor expansion of a closed numeral. Keep this refusal
+    # scoped to native renovation checking; legacy semantics unchanged.
+    patch("src/renovation.rs",[
+        ('pub(crate) fn check_native<R:BufRead>(reader:R,header:&str)->Checked<Outcome>{', '''thread_local!{
+    static BOUNDED_NATIVE_LITERAL_EXPANSION:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
+}
+pub(crate) fn native_literal_expansion_allowed(number:&crate::nat::BigNat)->bool{
+    !BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.get()) ||
+        number.compare(&crate::nat::BigNat::parse_decimal("256").expect("fixed bound"))
+            !=std::cmp::Ordering::Greater
+}
+pub(crate) fn check_native<R:BufRead>(reader:R,header:&str)->Checked<Outcome>{
+    struct Restore(bool);
+    impl Drop for Restore{fn drop(&mut self){BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.set(self.0));}}
+    let _restore=Restore(BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.replace(true)));''')
+    ])
+    patch("src/machine.rs",[
+        ('    fn native_nat_predecessor(&self, number: &crate::nat::BigNat, budget: usize) -> Option<Closure> {',
+         '    fn native_nat_predecessor(&self, number: &crate::nat::BigNat, budget: usize) -> Option<Closure> {\n        if !crate::renovation::native_literal_expansion_allowed(number){return None;}')
+    ])
     patch("src/renovation/nullary.rs",[
         ('    OrdinaryLet,\n','    OrdinaryLet,\n    OrdinaryNatLiteral,\n'),
         ('    fn add_projection(&mut self,row:&Value)->Option<()> {', '''    fn add_nat_literal(&mut self,row:&Value)->Option<()> {
