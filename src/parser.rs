@@ -148,7 +148,7 @@ fn parse_native_rows(
         }
         parse_record(&mut export, value.clone(), i+2)?;
     }
-    if export.declarations.is_empty() || export.declarations.iter().enumerate().any(|(i,d)|
+    if (!allow_quot && export.declarations.is_empty()) || export.declarations.iter().enumerate().any(|(i,d)|
         !matches!(d, Declaration::Definition { .. } | Declaration::Theorem { .. })
         && !(allow_quot && matches!(d, Declaration::Quot { .. }))
         && !(i+1==export.declarations.len() && matches!(d, Declaration::Axiom { .. }))) {

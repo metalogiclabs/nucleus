@@ -96,11 +96,15 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
         let mut unique=HashSet::new();
         need(ps.iter().all(|&n|tables.valid_name(n)&&unique.insert(n)))?;
         need(num(item,"type")?<tables.exprs.len()&&num(item,"value")?<tables.exprs.len())?;
+        // This is a source signature, not admitted authority. The
+        // sequential stage must check the entire preceding declaration
+        // before installing any later family certificate using it.
+        let _=prior.remember_ordinary(&tables,item);
         stages.push(Stage::Ordinary(count));
         count+=1;
         ordinary_rows.push(row.clone());
     }
-    need(families>0&&count>quotient_count&&(quotient_count==0||quotient_count==4))?;
+    need(families>0&&(quotient_count==0||quotient_count==4))?;
     // No version relabeling. Only ordinary and table rows enter
     // the shared native parser. Family authority is reconstructed.
     let export=crate::parser::parse_composite_native(meta,&ordinary_rows).ok()?.resolve().ok()?;

@@ -57,10 +57,10 @@ def _unique_object(pairs):
 
 
 def membership_refutation(raw):
-    """In an NDJSON inductive block, every supplied type and recursor's
-    `all` list must equal the ordered list of the block's type names.
-    Refute only a concrete mismatch between well-formed integer lists.
-    Missing or otherwise malformed fields are left to the core.
+    """Refute only resolved semantic-name membership mismatches, not raw IDs.
+
+    Compare membership sets, not the physical ordering of export rows.
+    Unresolved or ambiguous names confer no rejection authority.
     """
     try:
         header = json.loads(raw.split(b"\n", 1)[0], object_pairs_hook=_unique_object)
@@ -68,30 +68,55 @@ def membership_refutation(raw):
             return None
     except (ValueError, TypeError, KeyError, RecursionError):
         return None
-    def ids(xs):
-        return isinstance(xs, list) and all(type(x) is int and x > 0 for x in xs)
-    for line in raw.split(b"\n"):
-        # Fast filter for the literal exporter key; escaped keys are left
-        # to the independent core rather than decoded by a second path.
-        if b'"inductive"' not in line:
-            continue
+    table = {0: 0}
+    canonical = {}
+    def nat(x):
+        return type(x) is int and x >= 0
+    def resolve(xs):
+        if not isinstance(xs, list) or not all(nat(x) and x in table and x != 0 for x in xs):
+            return None
+        return [table[x] for x in xs]
+    for line in raw.split(b"\n")[1:]:
         try:
             row = json.loads(line, object_pairs_hook=_unique_object)
-            if not isinstance(row, dict) or set(row) != {"inductive"}:
-                continue
-            block = row["inductive"]
-            types, recs = block["types"], block["recs"]
-            if not isinstance(types, list) or not isinstance(recs, list) or not types:
-                continue
-            names = [item["name"] for item in types]
-            if not ids(names) or len(set(names)) != len(names):
-                continue
-            if any(not isinstance(item, dict) or not ids(item.get("all")) for item in types + recs):
-                continue
-            if any(item["all"] != names for item in types + recs):
-                return "inductive-block-membership-mismatch"
+            if not isinstance(row, dict):
+                return None
+            if "in" in row:
+                i = row["in"]
+                if not nat(i) or i in table or i == 0:
+                    return None
+                if set(row) == {"in", "str"}:
+                    part = row["str"]
+                    if not isinstance(part, dict) or set(part) != {"pre", "str"} or type(part["str"]) is not str:
+                        return None
+                    tag, value = "str", part["str"]
+                elif set(row) == {"in", "num"}:
+                    part = row["num"]
+                    if not isinstance(part, dict) or set(part) != {"pre", "i"} or not nat(part["i"]):
+                        return None
+                    tag, value = "num", part["i"]
+                else:
+                    return None
+                pre = part["pre"]
+                if not nat(pre) or pre not in table:
+                    return None
+                key = (table[pre], tag, value)
+                table[i] = canonical.setdefault(key, len(canonical) + 1)
+            elif set(row) == {"inductive"}:
+                block = row["inductive"]
+                types, recs = block["types"], block["recs"]
+                if not isinstance(types, list) or not isinstance(recs, list) or not types:
+                    return None
+                names = resolve([item["name"] for item in types])
+                if names is None or len(set(names)) != len(names):
+                    return None
+                all_lists = [resolve(item["all"]) for item in types + recs]
+                if any(xs is None for xs in all_lists):
+                    return None
+                if any(set(xs) != set(names) for xs in all_lists):
+                    return "inductive-block-membership-mismatch"
         except (ValueError, TypeError, KeyError, RecursionError):
-            continue
+            return None
     return None
 
 
@@ -114,5 +139,18 @@ def main():
     return proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
 
 
+def entrypoint():
+    # Operational exceptions do not establish malformed input or a false
+    # judgment. Python's default exception exit (1) is the Arena REJECT code.
+    try:
+        return main()
+    except Exception as error:
+        try:
+            print(f"NUCLEUS_EXPORT_ERROR: {type(error).__name__}", file=sys.stderr)
+        except Exception:
+            pass
+        return 3
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entrypoint())

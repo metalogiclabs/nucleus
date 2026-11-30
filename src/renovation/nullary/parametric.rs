@@ -160,9 +160,32 @@ fn as_sort(t:&T)->Option<U>{if let Term::S(u)=t.as_ref(){Some(u.clone())}else{No
 fn infer(t:&T,ctx:&mut Vec<T>,fuel:&mut Budget,depth:usize)->Option<T>{
     infer_with_prior(t,ctx,fuel,depth,&HashMap::new())
 }
-// Only earlier fully reconstructed closed family types may supply
-// constant typing authority.
-fn infer_with_prior(t:&T,ctx:&mut Vec<T>,fuel:&mut Budget,depth:usize,prior:&HashMap<usize,T>)->Option<T>{
+
+type PriorTypes=HashMap<usize,(Vec<usize>,T)>;
+fn instantiate_prior(t:&T,subst:&HashMap<usize,U>,fuel:&mut Budget,depth:usize)->Option<T>{
+    fn level(u:&U,subst:&HashMap<usize,U>,fuel:&mut Budget,depth:usize)->Option<U>{
+        fuel.spend(depth)?;
+        Some(match u.as_ref(){
+            Universe::Zero=>zero(),
+            Universe::Param(n)=>subst.get(n)?.clone(),
+            Universe::Succ(x)=>succ(level(x,subst,fuel,depth+1)?),
+            Universe::Max(x,y)=>Rc::new(Universe::Max(level(x,subst,fuel,depth+1)?,level(y,subst,fuel,depth+1)?)),
+            Universe::IMax(x,y)=>Rc::new(Universe::IMax(level(x,subst,fuel,depth+1)?,level(y,subst,fuel,depth+1)?)),
+        })
+    }
+    fuel.spend(depth)?;
+    Some(match t.as_ref(){
+        Term::V(_)=>t.clone(),
+        Term::S(u)=>sort(level(u,subst,fuel,depth+1)?),
+        Term::C(n,us)=>constant(*n,&us.iter().map(|u|level(u,subst,fuel,depth+1)).collect::<Option<Vec<_>>>()?),
+        Term::A(a,b)=>app(instantiate_prior(a,subst,fuel,depth+1)?,instantiate_prior(b,subst,fuel,depth+1)?),
+        Term::P(a,b)=>pi(instantiate_prior(a,subst,fuel,depth+1)?,instantiate_prior(b,subst,fuel,depth+1)?),
+        Term::L(a,b)=>lam(instantiate_prior(a,subst,fuel,depth+1)?,instantiate_prior(b,subst,fuel,depth+1)?),
+        Term::Proj(n,k,x)=>Rc::new(Term::Proj(*n,*k,instantiate_prior(x,subst,fuel,depth+1)?)),
+    })
+}
+// Only earlier fully reconstructed family types supply constant typing authority.
+fn infer_with_prior(t:&T,ctx:&mut Vec<T>,fuel:&mut Budget,depth:usize,prior:&PriorTypes)->Option<T>{
     fuel.spend(depth)?;
     match t.as_ref(){
         Term::V(i)=>{
@@ -170,7 +193,12 @@ fn infer_with_prior(t:&T,ctx:&mut Vec<T>,fuel:&mut Budget,depth:usize,prior:&Has
             lift(ctx.get(k)?,i+1,0,fuel,depth+1)
         },
         Term::S(u)=>Some(sort(succ(u.clone()))),
-        Term::C(n,us) if us.is_empty()=>prior.get(n).cloned(),
+        Term::C(n,us)=>{
+            let (params,ty)=prior.get(n)?;
+            need(params.len()==us.len())?;
+            let subst=params.iter().copied().zip(us.iter().cloned()).collect::<HashMap<_,_>>();
+            instantiate_prior(ty,&subst,fuel,depth+1)
+        },
         Term::P(d,b)=>{
             let x=as_sort(&infer_with_prior(d,ctx,fuel,depth+1,prior)?)?;
             ctx.push(d.clone());
@@ -220,7 +248,7 @@ pub(super) fn block(t:&Tables,b:&Value)->Option<()>{checked_family(t,b).map(|_|(
 fn checked_family(t:&Tables,b:&Value)->Option<Family>{
     checked_family_with_prior(t,b,&HashMap::new())
 }
-fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option<Family>{
+fn checked_family_with_prior(t:&Tables,b:&Value,prior:&PriorTypes)->Option<Family>{
     let mut fuel=Budget(100_000);
     need(keys(b,&["types","ctors","recs"]))?;
     let types=arr(b,"types")?;let constructors=arr(b,"ctors")?;let recs=arr(b,"recs")?;
@@ -240,7 +268,8 @@ fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option
     let mut seen=HashSet::new();
     need(ps.iter().all(|&x|t.valid_name(x)&&seen.insert(x)))?;
     need(numbers(ind,"all")?==[i]&&num(ind,"numIndices")?==0&&num(ind,"numNested")?==0&&
-        !boolean(ind,"isRec")?&&!boolean(ind,"isUnsafe")?)?;
+        !boolean(ind,"isUnsafe")?&&!prior.contains_key(&i))?;
+    let recursive=boolean(ind,"isRec")?;
     let us=ps.iter().map(|&u|param(u)).collect::<Vec<_>>();
     let ind_type=from_expr(t,num(ind,"type")?,&mut fuel,0)?;
     need(term_scope(&ind_type,&ps))?;
@@ -254,10 +283,12 @@ fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option
     let f=Features::read(ind).ok()?;
     need(!f.imp||eval_zero(&level,true))?;
     need(!f.projections||(n==1&&!f.imp))?;
-    need(!f.eta||f.projections)?;
+    need(!f.eta||(f.projections&&!recursive))?;
+    need(!recursive||!f.k)?;
     need(!f.k||(n==1&&eval_zero(&level,true)&&num(&constructors[0],"numFields")?==0))?;
     need(!f.large||(!f.imp&&(!eval_zero(&level,false)||n==0||(n==1&&(f.eta||f.k)))))?;
     let mut fields=Vec::<Vec<T>>::new();
+    let mut recursive_fields=Vec::<Vec<Option<Vec<T>>>>::new();
     for (j,c) in constructors.iter().enumerate(){
         need(keys(c,&["cidx","induct","isUnsafe","levelParams","name","numFields","numParams","type"]))?;
         need(num(c,"name")?==ctors[j]&&num(c,"induct")?==i&&num(c,"cidx")?==j&&
@@ -268,13 +299,37 @@ fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option
         let (fs,end)=peel(body,num(c,"numFields")?)?;
         need(end==family(i,&us,p,p+fs.len())?)?;
         let mut cx=params.clone();
-        for d in &fs{
-            let u=as_sort(&infer_with_prior(d,&mut cx,&mut fuel,0,prior)?)?;
+        let mut recs=Vec::new();
+        for (k,d) in fs.iter().enumerate(){
+            // Peel only strictly positive function domains whose own types
+            // are checked without the new family in scope. The recursive
+            // codomain must be the identical uniform family at the actual
+            // original parameters and universe instantiation.
+            let mut binders=Vec::new();let mut tail=d.clone();
+            while let Term::P(domain,body)=tail.as_ref(){
+                need(binders.len()<MAX_ARITY)?;
+                binders.push(domain.clone());tail=body.clone();
+            }
+            let rec=tail==family(i,&us,p,p+k+binders.len())?;
+            let u=if rec {
+                need(recursive)?;
+                let mut inner=cx.clone();let mut levels=Vec::new();
+                for domain in &binders{
+                    levels.push(as_sort(&infer_with_prior(domain,&mut inner,&mut fuel,0,prior)?)?);
+                    inner.push(domain.clone());
+                }
+                levels.into_iter().rev().fold(level.clone(),|b,a|Rc::new(Universe::IMax(a,b)))
+            } else {
+                as_sort(&infer_with_prior(d,&mut cx,&mut fuel,0,prior)?)?
+            };
             need(f.imp||leq(&u,&level,&mut fuel,0)?)?;
             cx.push(d.clone());
+            recs.push(if rec{Some(binders)}else{None});
         }
+        recursive_fields.push(recs);
         fields.push(fs);
     }
+    need(recursive==recursive_fields.iter().flatten().any(Option::is_some))?;
     need(numbers(rec,"all")?==[i]&&!boolean(rec,"isUnsafe")?&&boolean(rec,"k")?==f.k&&
         num(rec,"numIndices")?==0&&num(rec,"numParams")?==p&&num(rec,"numMinors")?==n&&num(rec,"numMotives")?==1)?;
     let rps=numbers(rec,"levelParams")?;
@@ -285,11 +340,24 @@ fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option
     let mut common=params.clone();
     common.push(pi(family(i,&us,p,p)?,sort(motive)));
     for (j,fs) in fields.iter().enumerate(){
-        let q=fs.len();let depth=p+1+j+q;
-        let args=(0..p).map(|k|var(depth-1-k)).chain((0..q).map(|k|var(q-1-k)));
+        let q=fs.len();
+        let mut ds=fs.iter().enumerate().map(|(k,d)|lift(d,1+j,k,&mut fuel,0)).collect::<Option<Vec<_>>>()?;
+        let mut h=0;
+        for (k,rec) in recursive_fields[j].iter().enumerate(){
+            let Some(original)=rec else{continue};
+            let l=original.len();let mut domains=Vec::new();
+            for (a,d) in original.iter().enumerate(){
+                let d=lift(d,1+j,k+a,&mut fuel,0)?;
+                domains.push(lift(&d,q-k+h,a,&mut fuel,0)?);
+            }
+            let field=apps(var(q-1-k+h+l),(0..l).map(|a|var(l-1-a)));
+            ds.push(wrap(&domains,app(var(j+q+h+l),field),false));
+            h+=1;
+        }
+        let depth=p+1+j+q+h;
+        let args=(0..p).map(|k|var(depth-1-k)).chain((0..q).map(|k|var(h+q-1-k)));
         let c=apps(constant(ctors[j],&us),args);
-        let ds=fs.iter().enumerate().map(|(k,d)|lift(d,1+j,k,&mut fuel,0)).collect::<Option<Vec<_>>>()?;
-        common.push(wrap(&ds,app(var(j+q),c),false));
+        common.push(wrap(&ds,app(var(j+q+h),c),false));
     }
     let mut rec_binders=common.clone();
     rec_binders.push(family(i,&us,p,p+1+n)?);
@@ -303,7 +371,20 @@ fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option
         need(keys(rule,&["ctor","nfields","rhs"])&&num(rule,"ctor")?==ctors[j]&&num(rule,"nfields")?==q)?;
         let mut binders=common.clone();
         for (k,d) in fs.iter().enumerate(){binders.push(lift(d,1+n,k,&mut fuel,0)?)}
-        let rhs=wrap(&binders,apps(var(n-1-j+q),(0..q).map(|k|var(q-1-k))),true);
+        let mut args=(0..q).map(|k|var(q-1-k)).collect::<Vec<_>>();
+        let rec_levels=rps.iter().map(|&u|param(u)).collect::<Vec<_>>();
+        for (k,rec_field) in recursive_fields[j].iter().enumerate(){
+            let Some(original)=rec_field else{continue};
+            let l=original.len();let mut domains=Vec::new();
+            for (a,d) in original.iter().enumerate(){
+                let d=lift(d,1+n,k+a,&mut fuel,0)?;
+                domains.push(lift(&d,q-k,a,&mut fuel,0)?);
+            }
+            let field=apps(var(q-1-k+l),(0..l).map(|a|var(l-1-a)));
+            let call=apps(constant(r,&rec_levels),(0..p+1+n).map(|a|var(p+1+n+q+l-1-a)).chain(std::iter::once(field)));
+            args.push(wrap(&domains,call,true));
+        }
+        let rhs=wrap(&binders,apps(var(n-1-j+q),args),true);
         need(from_expr(t,num(rule,"rhs")?,&mut fuel,0)?==rhs)?;
     }
     Some(Family{name:i,declared,universes:ps,ty:ind_type,params:p,fields,projections:f.projections})
@@ -318,7 +399,7 @@ pub(super) struct CertifiedFamily {
     pub(super) projection:Option<(crate::id::NameId,crate::machine::ProjectionSpec)>,
 }
 #[derive(Default)]
-pub(super) struct PriorFamilies(HashMap<usize,T>);
+pub(super) struct PriorFamilies(PriorTypes);
 // Exact indexed identity family: (A : Sort u) (a : A) (b : A)
 // -> Prop; sole constructor returns identity at (a,a). Derive
 // every binder and recursor rule from that source shape, not a
@@ -487,12 +568,26 @@ pub(super) fn native_nat(t:&Tables,b:&Value)->Option<[crate::id::NameId;4]>{
     Some([i,z,s,r].map(|n|crate::id::NameId(n as u64)))
 }
 impl PriorFamilies {
+    pub(super) fn remember_ordinary(&mut self,t:&Tables,item:&Value)->Option<()> {
+        let n=num(item,"name")?;
+        let ps=numbers(item,"levelParams")?;
+        let ty=from_expr(t,num(item,"type")?,&mut Budget(100_000),0)?;
+        need(term_scope(&ty,&ps)&&!self.0.contains_key(&n))?;
+        self.0.insert(n,(ps,ty));
+        Some(())
+    }
     pub(super) fn certify(&mut self,t:&Tables,b:&Value)->Option<CertifiedFamily> {
         use crate::inductive::{DerivedSignature,OpaqueInductiveKind};
         use crate::id::{ExprId,NameId};
-        if let Some(identity)=checked_identity(t,b){return Some(identity);}
+        if let Some(identity)=checked_identity(t,b){
+            let [ind]=arr(b,"types")? else{return None};
+            let ps=numbers(ind,"levelParams")?;
+            let ty=from_expr(t,num(ind,"type")?,&mut Budget(100_000),0)?;
+            need(term_scope(&ty,&ps)&&self.0.insert(num(ind,"name")?,(ps,ty)).is_none())?;
+            return Some(identity);
+        }
         if let Some((recursive,name,ty))=checked_unary_recursion(t,b){
-            need(self.0.insert(name,ty).is_none())?;
+            need(self.0.insert(name,(Vec::new(),ty)).is_none())?;
             return Some(recursive);
         }
         let f=checked_family_with_prior(t,b,&self.0)?;
@@ -505,9 +600,7 @@ impl PriorFamilies {
         for (tag,kind) in [("types",OpaqueInductiveKind::Type),("ctors",OpaqueInductiveKind::Constructor),("recs",OpaqueInductiveKind::Recursor)]{
             for row in arr(b,tag)? {out.push(signature(row,kind)?);}
         }
-        if f.params==0 && f.universes.is_empty() {
-            need(self.0.insert(f.name,f.ty.clone()).is_none())?;
-        }
+        need(self.0.insert(f.name,(f.universes.clone(),f.ty.clone())).is_none())?;
         let ind=arr(b,"types")?.first()?;
         let rec=arr(b,"recs")?.first()?;
         let features=Features::read(ind).ok()?;
