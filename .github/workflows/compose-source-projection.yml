@@ -1,0 +1,176 @@
+name: Compose proven structural and projection witnesses
+on:
+  push:
+    branches: [test/renovation-source-projection-compose-20261201]
+    paths: ['.github/workflows/compose-source-projection.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Authenticate exact parent and independent candidate archives
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=e19b42c816254d79f1d11e78a5cd31dc8e75384f
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src arena.py arena-flags.json Cargo.toml Cargo.lock evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = eb1866e586c104025db77db4b34a53072efc3779
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > evidence-run/harness.txt
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15433925567/zip > evidence-run/parent.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15434238324/zip > evidence-run/scope.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15434807435/zip > evidence-run/projection.zip
+          printf '%s  %s\n' 12c6913b560dc1461baf9c1071a250e6aeba21b5bb68b9ea6335be0a66967876 evidence-run/parent.zip 97a48cfd85593984bf54fea8bb6fb2ee1c33bdb24d0d8ec24fdff1469e7df012 evidence-run/scope.zip c6508ef9c0e7fedb21254a24a8d19c55290f8d200a0826fce957b009a12060c4 evidence-run/projection.zip | sha256sum -c -
+      - name: Independently reconstruct exact composed source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import io,json,pathlib,tarfile,zipfile
+          O=pathlib.Path('evidence-run')
+          def source(name):
+              z=zipfile.ZipFile(O/(name+'.zip'));assert z.testzip() is None
+              assert json.loads(z.read('violations.json'))==[]
+              t=tarfile.open(fileobj=io.BytesIO(z.read('candidate-source.tar.gz')))
+              return {m.name.removeprefix('./'):t.extractfile(m).read() for m in t.getmembers() if m.isfile()}
+          parent=source('parent');scope=source('scope');proj=source('projection')
+          assert all(pathlib.Path(p).read_bytes()==b for p,b in scope.items() if p.startswith('src/'))
+          assert {p for p in proj if proj[p]!=parent.get(p)}=={'src/renovation.rs','src/renovation/nullary.rs'}
+          marker=b'    // Whole-export admission remains unchanged, including strict table checks.'
+          for p in ('src/renovation.rs','src/renovation/nullary.rs'):
+              old=parent[p];new=proj[p];s=scope[p]
+              if p.endswith('renovation.rs'):
+                  i=old.index(marker);j=new.index(marker)
+                  assert new[:i]==old[:i] and new[j:]==old[i:] and s.count(marker)==1
+                  out=s.replace(marker,new[i:j]+marker)
+              else:
+                  assert new.startswith(old)
+                  out=s+new[len(old):]
+              pathlib.Path(p).write_bytes(out)
+          PY
+          git add src
+          git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
+          test "$(cat evidence-run/candidate-src-tree.txt)" = 39c38992913161281c7c06cae8e18be6f9bfc708
+          git diff --cached -- src > evidence-run/candidate.patch
+          tar -czf evidence-run/candidate-source.tar.gz src
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1 || { tail -120 evidence-run/rust-tests.log; exit 101; }
+          python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1 || { tail -80 evidence-run/build.log; exit 101; }
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
+      - name: Replay the complete union of protected exact inputs and witnesses
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections,hashlib,io,json,pathlib,subprocess,tarfile,time,zipfile
+          O=pathlib.Path('evidence-run')
+          def arc(raw):
+              z=zipfile.ZipFile(io.BytesIO(raw));assert z.testzip() is None;return z
+          def openzip(n):return arc((O/(n+'.zip')).read_bytes())
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def inputs(raw):
+              z=arc(raw)
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  return {m.name.split('/',1)[1].removesuffix('.ndjson'):t.extractfile(m).read() for m in t.getmembers() if m.isfile() and m.name.endswith('.ndjson')}
+          def save(n,v):(O/n).write_text(json.dumps(v,indent=2,sort_keys=True)+'\n')
+          def run(raw):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3','arena.py'],input=raw,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace'),round(time.monotonic()-start,6)
+              except subprocess.TimeoutExpired:return 124,'TIMEOUT',round(time.monotonic()-start,6)
+          parent=openzip('parent');scope=openzip('scope');projw=openzip('projection')
+          f=arc(parent.read('frontier.zip'));rec=arc(parent.read('recursion.zip'));z=arc(f.read('parent.zip'))
+          proj=arc(z.read('projection.zip'));quot=arc(z.read('quotient.zip'));census=arc(proj.read('census.zip'));qual=arc(census.read('qualified.zip'))
+          pk=arc(qual.read('base.zip'));k=arc(pk.read('base.zip'));identity=arc(k.read('base.zip'));iota=arc(identity.read('base.zip'))
+          comp=arc(iota.read('composition.zip'));ordinary=arc(comp.read('base.zip'));old=arc(ordinary.read('prior-qualification.zip'))
+          latest=inputs(z.read('current-corpus.zip'))
+          cohorts={'latest':latest,'preview':inputs(census.read('corpus.zip')),'current':inputs(ordinary.read('test-tarball.zip')),'prior':inputs(old.read('tarball.zip'))}
+          violations=[];summaries={};pairs=[];seen=set();d=O/'paired-controls';d.mkdir()
+          # Each pair was independently verified in its component run.
+          for a in (scope,projw):
+              for r in json.loads(a.read('paired-controls.json')):
+                  raw=a.read('paired-controls/'+r['name']+'.ndjson');assert digest(raw)==r['sha256']
+                  if r['sha256'] in seen:continue
+                  seen.add(r['sha256']);code,err,_=run(raw)
+                  if r['exit'] in (0,1) and code!=r['exit']:violations.append(['pair',r['name'],r['exit'],code])
+                  if r['exit']==2:
+                      expected=r.get('official_expected',0 if r.get('expected')=='accept' else 1)
+                      if code not in {expected,2}:violations.append(['pair',r['name'],expected,code])
+                  row={**r,'component_exit':r['exit'],'exit':code,'stderr':err}
+                  pairs.append(row);(d/(r['name']+'.ndjson')).write_bytes(raw)
+                  print('PAIR',json.dumps(row),flush=True)
+          save('paired-controls.json',pairs)
+          # Verify the exact critical receiving-end pair, not only corpus totals.
+          byname={r['name']:r for r in pairs}
+          assert byname['projection-used-forbidden']['exit']==1
+          assert byname['projection-unused-forbidden']['exit']==0
+          for cohort,ins in cohorts.items():
+              p={r['name']:r for r in json.loads(parent.read(cohort+'-rows.json'))}
+              s={r['name']:r for r in json.loads(scope.read(cohort+'-rows.json'))}
+              q={r['name']:r for r in json.loads(projw.read(cohort+'-rows.json'))}
+              assert set(ins)==set(p)==set(s)==set(q)
+              rows=[]
+              for name,raw in ins.items():
+                  r=p[name];assert digest(raw)==r['sha256']==s[name]['sha256']==q[name]['sha256']
+                  assert r['exit']==s[name]['before']==q[name]['before']
+                  code,err,secs=run(raw);exp=r['expected']
+                  allowed={'accept':{0,2},'reject':{1,2},'either':{0,1,2}}[exp]
+                  if code not in allowed or any(v in (0,1) and code!=v for v in (r['exit'],s[name]['exit'],q[name]['exit'])):
+                      violations.append([cohort,name,r['exit'],s[name]['exit'],q[name]['exit'],code,exp])
+                  row={'name':name,'sha256':digest(raw),'expected':exp,'before':s[name]['exit'],'projection':q[name]['exit'],'exit':code,'stderr':err,'seconds':secs}
+                  rows.append(row)
+                  with (O/(cohort+'-rows.jsonl')).open('a') as h:h.write(json.dumps(row)+'\n')
+              summary={'count':len(rows),'counts':dict(collections.Counter(r['exit'] for r in rows)),
+                       'changes':[{k:r[k] for k in ('name','before','exit','expected')} for r in rows if r['before']!=r['exit']]}
+              summaries[cohort]=summary;save(cohort+'-rows.json',rows)
+              print('COHORT',cohort,json.dumps(summary),flush=True)
+          save('summary.json',summaries)
+          ctr=[];seen=set()
+          prior_controls={r['sha256']:r for r in json.loads(scope.read('controls.json'))}
+          projection_controls={r['sha256']:r for r in json.loads(projw.read('controls.json'))}
+          assert prior_controls.keys()==projection_controls.keys()
+          def check_control(raw):
+              h=digest(raw)
+              if h not in prior_controls or h in seen:return
+              seen.add(h);r=prior_controls[h];q=projection_controls[h]
+              code,err,_=run(raw)
+              if code not in r['allowed'] or code not in q['allowed'] or any(v in (0,1) and code!=v for v in (r['exit'],q['exit'])):
+                  violations.append(['control',r['name'],r['exit'],q['exit'],code])
+              ctr.append({'name':r['name'],'sha256':h,'exit':code,'allowed':r['allowed'],'stderr':err})
+          for a,prefix in ((proj,'controls/'),(quot,'controls/'),(f,'new-controls/'),(rec,'new-controls/')):
+              for r in json.loads(a.read('controls.json')):
+                  path=prefix+r['name']+'.ndjson'
+                  if path in a.namelist():check_control(a.read(path))
+          check_control(arc(z.read('quotient-falsifier.zip')).read('controls/equivalent-max-order.ndjson'))
+          assert seen==set(prior_controls)
+          save('controls.json',ctr);save('violations.json',violations)
+          assert not violations,violations
+          assert summaries['latest']['counts']=={'0':145,'1':84,'2':142}
+          print('SOURCE_PROJECTION_COMPOSITION_QUALIFIED',flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-source-projection-composition
+          path: |
+            evidence-run/*.json
+            evidence-run/*.jsonl
+            evidence-run/*.log
+            evidence-run/*.txt
+            evidence-run/*.patch
+            evidence-run/*.sha256
+            evidence-run/candidate-source.tar.gz
+            evidence-run/paired-controls/
+          retention-days: 60
