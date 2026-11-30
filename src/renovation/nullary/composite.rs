@@ -13,7 +13,7 @@ use crate::syntax::{Declaration,QuotKind};
 use crate::typecheck::{TypeChecker,TypeValue};
 use crate::value::EnvFrame;
 
-enum Stage { Family(parametric::CertifiedFamily), Ordinary(usize), Quotient(usize) }
+enum Stage { Family(parametric::CertifiedFamily,Option<[NameId;4]>,Option<NameId>), Ordinary(usize), Quotient(usize) }
 
 pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     need(rows.len()<=MAX_RECORDS)?;
@@ -26,6 +26,7 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     let mut families=0usize;
     let mut quotient_count=0usize;
     let mut eq_certified=false;
+    let mut nat_certified=false;
     let renovated=meta.pointer("/meta/lean/githash").and_then(Value::as_str)
         ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd");
     for row in rows{
@@ -41,7 +42,15 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
                 }
             }
             need(cert.signatures.iter().all(|s|names.insert(s.name)))?;
-            stages.push(Stage::Family(cert));
+            let nat=parametric::native_nat(&tables,block);
+            if nat.is_some(){need(!nat_certified)?;nat_certified=true;}
+            let unit=if let ([ty],[ctor])=(arr(block,"types")?,arr(block,"ctors")?){
+                if boolean(ty,"hasEta")?&&boolean(ty,"hasProjections")?&&!boolean(ty,"isRec")?
+                    &&num(ty,"numParams")?==0&&num(ty,"numIndices")?==0&&num(ctor,"numFields")?==0 {
+                    Some(NameId(num(ty,"name")? as u64))
+                }else{None}
+            }else{None};
+            stages.push(Stage::Family(cert,nat,unit));
             families+=1;
             continue;
         }
@@ -68,6 +77,7 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
         else {
             if keys(row,&["ie","letE"]){tables.add_ordinary_let(row)?;}
             else if keys(row,&["ie","proj"]){tables.add_projection(row)?;}
+            else if keys(row,&["ie","natVal"]){need(nat_certified)?;tables.add_nat_literal(row)?;}
             else{tables.add(row)?;}
             ordinary_rows.push(row.clone());
             continue;
@@ -100,15 +110,31 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     let mut env=Environment::empty();
     for stage in stages {
         match stage{
-            Stage::Family(cert)=>{
+            Stage::Family(cert,native_nat,unit)=>{
                 let mut derivation=ClosedNonrecursiveDerivation::begin(&env);
                 derivation.promote_all(&export,cert.signatures,limits.judgment_steps,policy).ok()?;
                 env=derivation.finish();
+                if let Some(name)=unit{env=env.install_unit_like_type(name).ok()?;}
                 if let Some((name,spec))=cert.projection{
                     env=env.install_projection_spec(name,spec).ok()?;
                 }
                 if let Some((name,reduction))=cert.reduction{
                     env=env.install_recursor_reduction(name,reduction).ok()?;
+                }
+                if let Some([type_name,zero,succ,recursor])=native_nat{
+                    use crate::syntax::Expr;
+                    use crate::id::ExprId;
+                    let type_expr=export.exprs.iter_raw().find_map(|(raw,e)|{
+                        matches!(e,Expr::Const{name,levels} if *name==type_name&&levels.is_empty()).then_some(ExprId(raw))
+                    })?;
+                    let virtual_bvar_zero=export.exprs.iter_raw().find_map(|(raw,e)|{
+                        matches!(e,Expr::BVar(0)).then_some(ExprId(raw))
+                    });
+                    env=env.install_nat_primitives(crate::environment::NatPrimitives{
+                        type_name,type_expr,zero,succ,recursor,
+                        add:None,mul:None,pow:None,land:None,shift_right:None,div:None,modulo:None,
+                        sub:None,pred:None,virtual_bvar_zero,ble:None,beq:None
+                    }).ok()?;
                 }
             },
             Stage::Quotient(i)=>{

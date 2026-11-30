@@ -23,6 +23,7 @@ enum Expr {
     App(usize, usize), Pi(usize, usize), Lam(usize, usize),
     Proj(usize, usize, usize),
     OrdinaryLet,
+    OrdinaryNatLiteral,
 }
 struct Tables {
     names: Vec<Option<(usize,NamePart)>>,
@@ -126,6 +127,14 @@ impl Tables {
         need(id==self.exprs.len() && num(p,"name")?<self.names.len() && !boolean(p,"nondep")?)?;
         need(num(p,"type")?<id && num(p,"value")?<id && num(p,"body")?<id)?;
         self.exprs.push(Expr::OrdinaryLet);
+        Some(())
+    }
+    fn add_nat_literal(&mut self,row:&Value)->Option<()> {
+        need(keys(row,&["ie","natVal"]))?;
+        need(num(row,"ie")?==self.exprs.len())?;
+        let text=row.get("natVal")?.as_str()?;
+        crate::nat::BigNat::parse_decimal(text)?;
+        self.exprs.push(Expr::OrdinaryNatLiteral);
         Some(())
     }
     fn add_projection(&mut self,row:&Value)->Option<()> {

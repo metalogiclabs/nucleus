@@ -45,22 +45,39 @@ fn scoped(u:&U,ps:&[usize])->bool {
 // Sound sufficient universe inequality. A zero result at every all-positive
 // parameter assignment is zero everywhere (zero/nonzero is monotone).
 // Never infer a comparison from a finite sample of numeric level magnitudes.
-fn leq(a:&U,b:&U,fuel:&mut Budget,depth:usize)->Option<bool>{
+fn leq_sufficient(a:&U,b:&U,fuel:&mut Budget,depth:usize)->Option<bool>{
     fuel.spend(depth)?;
     if a==b || eval_zero(a,true){return Some(true)}
     if let Universe::Succ(y)=b.as_ref(){
-        if a==y || leq(a,y,fuel,depth+1)? {return Some(true)}
+        if a==y || leq_sufficient(a,y,fuel,depth+1)? {return Some(true)}
         if let Universe::Succ(x)=a.as_ref(){
-            return leq(x,y,fuel,depth+1)
+            return leq_sufficient(x,y,fuel,depth+1)
         }
     }
     if let Universe::Max(x,y)=a.as_ref(){
-        return Some(leq(x,b,fuel,depth+1)?&&leq(y,b,fuel,depth+1)?)
+        return Some(leq_sufficient(x,b,fuel,depth+1)?&&leq_sufficient(y,b,fuel,depth+1)?)
     }
     if let Universe::Max(x,y)=b.as_ref(){
-        return Some(leq(a,x,fuel,depth+1)?||leq(a,y,fuel,depth+1)?)
+        return Some(leq_sufficient(a,x,fuel,depth+1)?||leq_sufficient(a,y,fuel,depth+1)?)
     }
     Some(false)
+}
+
+fn leq(a:&U,b:&U,fuel:&mut Budget,depth:usize)->Option<bool>{
+    use crate::level::LevelTerm as L;
+    fn lower(u:&U,f:&mut Budget,depth:usize)->Option<L>{
+        f.spend(depth)?;
+        Some(match u.as_ref(){
+            Universe::Zero=>L::Zero,
+            Universe::Param(n)=>L::param(format!("u#{n}")),
+            Universe::Succ(x)=>L::Succ(Box::new(lower(x,f,depth+1)?)),
+            Universe::Max(a,b)=>L::Max(Box::new(lower(a,f,depth+1)?),Box::new(lower(b,f,depth+1)?)),
+            Universe::IMax(a,b)=>L::IMax(Box::new(lower(a,f,depth+1)?),Box::new(lower(b,f,depth+1)?)),
+        })
+    }
+    if leq_sufficient(a,b,fuel,depth)?{return Some(true)}
+    let x=lower(a,fuel,depth)?;let y=lower(b,fuel,depth)?;
+    crate::level::partition_leq(&x,&y,&mut fuel.0)
 }
 
 type T=Rc<Term>;
@@ -106,7 +123,7 @@ fn from_expr(t:&Tables,id:usize,fuel:&mut Budget,depth:usize)->Option<T>{
         Expr::Pi(a,b)=>Term::P(from_expr(t,*a,fuel,depth+1)?,from_expr(t,*b,fuel,depth+1)?),
         Expr::Lam(a,b)=>Term::L(from_expr(t,*a,fuel,depth+1)?,from_expr(t,*b,fuel,depth+1)?),
         Expr::Proj(n,i,s)=>Term::Proj(*n,*i,from_expr(t,*s,fuel,depth+1)?),
-        Expr::OrdinaryLet=>return None,
+        Expr::OrdinaryLet|Expr::OrdinaryNatLiteral=>return None,
     };
     Some(Rc::new(e))
 }
@@ -457,6 +474,18 @@ fn checked_unary_recursion(t:&Tables,b:&Value)->Option<(CertifiedFamily,usize,T)
         }))},i,ind_ty))
 }
 
+// Native literal authority is strictly narrower than unary recursion.
+pub(super) fn native_nat(t:&Tables,b:&Value)->Option<[crate::id::NameId;4]>{
+    let [ind]=arr(b,"types")? else{return None};
+    let i=num(ind,"name")?;
+    if !t.name(i,0,"Nat"){return None}
+    let [zero,succ]=arr(b,"ctors")? else{return None};
+    let [rec]=arr(b,"recs")? else{return None};
+    let z=num(zero,"name")?;let s=num(succ,"name")?;let r=num(rec,"name")?;
+    need(t.name(z,i,"zero")&&t.name(s,i,"succ")&&t.name(r,i,"rec"))?;
+    checked_unary_recursion(t,b)?;
+    Some([i,z,s,r].map(|n|crate::id::NameId(n as u64)))
+}
 impl PriorFamilies {
     pub(super) fn certify(&mut self,t:&Tables,b:&Value)->Option<CertifiedFamily> {
         use crate::inductive::{DerivedSignature,OpaqueInductiveKind};
@@ -526,7 +555,7 @@ impl PriorFamilies {
             let name=|i:usize|u64::try_from(i).ok().map(NameId);
             Some((name(f.name)?,ProjectionSpec{
                 constructor:name(num(ctor,"name")?)?,num_params:f.params,
-                field_types,eta_expandable:false,
+                field_types,eta_expandable:features.eta,
             }))
         }else{None};
         Some(CertifiedFamily{signatures:out,reduction,projection})

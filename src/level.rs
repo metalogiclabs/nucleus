@@ -70,6 +70,133 @@ pub fn imax(left: LevelTerm, right: LevelTerm) -> LevelTerm {
     level_imax(left, right)
 }
 
+
+// Each universe parameter is either zero or x+1, x>=0. Within
+// that partition the zero test of every subterm is constant, and
+// imax reduces to zero or max. Normal forms are max(c, x_i+k_i).
+// The finite branch enumeration is exact, not numeric sampling.
+// Resource exhaustion gives no equality or inequality authority.
+fn partition_compare(a:&LevelTerm,b:&LevelTerm,inequality:bool,budget:&mut Budget)->Option<bool>{
+    fn parameters(t:&LevelTerm,p:&mut std::collections::BTreeSet<String>,fuel:&mut Budget,depth:usize)->Option<()>{
+        fuel.tick().ok()?;
+        if depth>128{return None}
+        match t{
+            LevelTerm::Zero=>{},
+            LevelTerm::Param(n)=>{p.insert(n.clone());if p.len()>8{return None}},
+            LevelTerm::Succ(x)=>parameters(x,p,fuel,depth+1)?,
+            LevelTerm::Max(x,y)|LevelTerm::IMax(x,y)=>{
+                parameters(x,p,fuel,depth+1)?;
+                parameters(y,p,fuel,depth+1)?;
+            },
+        }
+        Some(())
+    }
+    fn merge(mut a:CanonicalLevel,b:CanonicalLevel)->CanonicalLevel{
+        a.constant=a.constant.max(b.constant);
+        for (n,k) in b.parameters{
+            let x=a.parameters.entry(n).or_default();*x=(*x).max(k);
+        }
+        a
+    }
+    fn form(t:&LevelTerm,names:&[String],mask:usize,fuel:&mut Budget,depth:usize)->Option<CanonicalLevel>{
+        fuel.tick().ok()?;
+        if depth>128{return None}
+        let zero=||CanonicalLevel{constant:0,parameters:BTreeMap::new()};
+        Some(match t{
+            LevelTerm::Zero=>zero(),
+            LevelTerm::Param(n)=>{
+                let i=names.binary_search(n).ok()?;
+                if mask&(1usize<<i)==0{zero()}
+                else{CanonicalLevel{constant:0,parameters:BTreeMap::from([(n.clone(),1)])}}
+            },
+            LevelTerm::Succ(x)=>{
+                let mut c=form(x,names,mask,fuel,depth+1)?;
+                c.constant=c.constant.checked_add(1)?;
+                for v in c.parameters.values_mut(){*v=v.checked_add(1)?}
+                c
+            },
+            LevelTerm::Max(x,y)=>merge(form(x,names,mask,fuel,depth+1)?,form(y,names,mask,fuel,depth+1)?),
+            LevelTerm::IMax(x,y)=>{
+                let r=form(y,names,mask,fuel,depth+1)?;
+                if r.constant==0&&r.parameters.is_empty(){zero()}
+                else{merge(form(x,names,mask,fuel,depth+1)?,r)}
+            }
+        })
+    }
+    // Necessity of each slope bound: take its variable arbitrarily
+    // large with all others zero. Necessity of the constant bound:
+    // take all variables zero. These conditions also suffice.
+    fn le(a:&CanonicalLevel,b:&CanonicalLevel)->bool{
+        let minimum=b.parameters.values().copied().fold(b.constant,usize::max);
+        a.constant<=minimum && a.parameters.iter().all(|(n,k)|b.parameters.get(n).is_some_and(|v|v>=k))
+    }
+    let mut p=std::collections::BTreeSet::new();
+    parameters(a,&mut p,budget,0)?;parameters(b,&mut p,budget,0)?;
+    let names=p.into_iter().collect::<Vec<_>>();
+    for mask in 0..(1usize<<names.len()){
+        let x=form(a,&names,mask,budget,0)?;let y=form(b,&names,mask,budget,0)?;
+        if !le(&x,&y)||(!inequality&&!le(&y,&x)){return Some(false)}
+    }
+    Some(true)
+}
+pub(crate) fn partition_leq(a:&LevelTerm,b:&LevelTerm,remaining:&mut usize)->Option<bool>{
+    let allowance=(*remaining).min(16_384);
+    let mut budget=Budget::new(allowance);
+    let result=partition_compare(a,b,true,&mut budget);
+    *remaining-=allowance-budget.remaining;
+    result
+}
+thread_local!{static RENOVATED_LEVELS:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+pub(crate) fn with_renovated_levels<T>(f:impl FnOnce()->T)->T{
+    struct Restore(bool);
+    impl Drop for Restore{fn drop(&mut self){RENOVATED_LEVELS.with(|c|c.set(self.0));}}
+    let _restore=Restore(RENOVATED_LEVELS.with(|c|c.replace(true)));
+    f()
+}
+fn partition_equality(a:&LevelTerm,b:&LevelTerm,budget:&mut Budget)->Option<Judgment<()>>{
+    if !RENOVATED_LEVELS.with(|c|c.get()){return None}
+    match partition_compare(a,b,false,budget)?{
+        true=>Some(Judgment::proven((),"complete-bounded-zero-positive-universe-partition")),
+        false=>Some(Judgment::refuted("universe-partition-counterexample")),
+    }
+}
+#[cfg(test)]
+mod partition_tests{
+    use super::*;
+    fn eval(t:&LevelTerm,p:u64,q:u64)->u64{
+        match t{
+            LevelTerm::Zero=>0,
+            LevelTerm::Param(n)=>if n=="p"{p}else{q},
+            LevelTerm::Succ(x)=>eval(x,p,q)+1,
+            LevelTerm::Max(a,b)=>eval(a,p,q).max(eval(b,p,q)),
+            LevelTerm::IMax(a,b)=>{let v=eval(b,p,q);if v==0{0}else{eval(a,p,q).max(v)}}
+        }
+    }
+    #[test]
+    fn exact_partition_matches_independent_numeric_oracle_and_budget_refuses(){
+        let p=LevelTerm::param("p");let q=LevelTerm::param("q");
+        let seed=[LevelTerm::Zero,p.clone(),q.clone(),succ(p.clone()),succ(q.clone())];
+        let mut xs=seed.to_vec();
+        for a in &seed{for b in &seed{
+            xs.push(LevelTerm::Max(Box::new(a.clone()),Box::new(b.clone())));
+            xs.push(LevelTerm::IMax(Box::new(a.clone()),Box::new(b.clone())));
+        }}
+        let extra=xs.clone();
+        for a in &extra{
+            xs.push(LevelTerm::IMax(Box::new(p.clone()),Box::new(a.clone())));
+            xs.push(LevelTerm::Succ(Box::new(a.clone())));
+        }
+        let vals=xs.iter().map(|a|(0..=6).flat_map(|p|(0..=6).map(move|q|eval(a,p,q))).collect::<Vec<_>>()).collect::<Vec<_>>();
+        for (i,a) in xs.iter().enumerate(){for(j,b)in xs.iter().enumerate(){
+            let le=vals[i].iter().zip(&vals[j]).all(|(x,y)|x<=y);
+            let eq=vals[i]==vals[j];
+            assert_eq!(partition_compare(a,b,true,&mut Budget::new(10000)),Some(le),"{a:?} <= {b:?}");
+            assert_eq!(partition_compare(a,b,false,&mut Budget::new(10000)),Some(eq),"{a:?} == {b:?}");
+        }}
+        assert_eq!(partition_compare(&p,&q,true,&mut Budget::new(0)),None);
+    }
+}
+
 pub fn level_equal(left: LevelTerm, right: LevelTerm, budget: usize) -> Judgment<()> {
     let mut budget = Budget::new(budget);
     let Ok(left) = simplify(left, &mut budget) else {
@@ -84,6 +211,7 @@ pub fn level_equal(left: LevelTerm, right: LevelTerm, budget: usize) -> Judgment
     }
 
     let Some(left_canonical) = canonical(&left, &mut budget) else {
+        if let Some(result)=partition_equality(&left,&right,&mut budget){return result;}
         if opaque_max_equal(&left, &right, &mut budget) == Some(true) {
             return Judgment::proven((), "max-successor-algebra-with-opaque-imax-atoms");
         }
@@ -93,6 +221,7 @@ pub fn level_equal(left: LevelTerm, right: LevelTerm, budget: usize) -> Judgment
         return Judgment::unknown("unresolved-imax-case");
     };
     let Some(right_canonical) = canonical(&right, &mut budget) else {
+        if let Some(result)=partition_equality(&left,&right,&mut budget){return result;}
         if opaque_max_equal(&left, &right, &mut budget) == Some(true) {
             return Judgment::proven((), "max-successor-algebra-with-opaque-imax-atoms");
         }
