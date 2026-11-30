@@ -1,0 +1,192 @@
+name: Consequential distinction - recover source identity and proof authority
+on:
+  push:
+    branches: [test/renovation-consequential-boundary-147f8f45]
+    paths: ['.github/workflows/consequential-boundary.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [repair, complete]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Authenticate live source, prior distinct candidate lineages and official receipts
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=a432781c2c200d51850e91f364b51f7ff34ea0f9
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = 5698476d397b94a2704587ba9663124181a40385
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > evidence-run/harness.txt
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15430357023/zip > evidence-run/frontier.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15429902618/zip > evidence-run/recursion.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15427482603/zip > evidence-run/names.zip
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15429859073/zip > evidence-run/site.zip
+          printf '%s  %s\n' d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06 evidence-run/frontier.zip 5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c evidence-run/recursion.zip 856126686483b1c7538e7a8c3a18da51485e2602b9330b44a54134ea8e1840c9 evidence-run/names.zip d832c52dc11a34f06cc89ce56e080c1792f6b63fcd56714a5b0489972f4c44cb evidence-run/site.zip | sha256sum -c -
+      - name: Compose checked recursive telescopes, repair name boundary, ablate internal alias admission and universe obstruction transport
+        run: |
+          set -euo pipefail
+          cp arena.py evidence-run/old-arena.py
+          cp .github/experiments/arena-semantic-name-operational.py arena.py
+          python3 .github/experiments/compose-uniform-recursion.py
+          python3 .github/experiments/consequential-name-and-level.py "$VARIANT"
+          git add src arena.py
+          git diff --cached -- src arena.py > evidence-run/candidate.patch
+          git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
+          tar -czf evidence-run/candidate-source.tar.gz src arena.py
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1
+          python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
+      - name: Install pinned independent oracle for source pair qualification
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4-pr-releases:pr-release-16595-a8ad4db
+          "$HOME/.elan/bin/elan" run leanprover/lean4-pr-releases:pr-release-16595-a8ad4db lean --version > evidence-run/oracle-version.txt
+      - name: Replay consequential pairs first, then all protected inputs and controls
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections,hashlib,io,json,os,pathlib,subprocess,tarfile,time,zipfile
+          O=pathlib.Path('evidence-run');variant=os.environ['VARIANT']
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def arc(raw):
+              z=zipfile.ZipFile(io.BytesIO(raw));assert z.testzip() is None;return z
+          def openzip(name):return arc((O/name).read_bytes())
+          def inputs(raw):
+              z=arc(raw)
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  return {m.name.split('/',1)[1].removesuffix('.ndjson'):t.extractfile(m).read() for m in t.getmembers() if m.isfile() and m.name.endswith('.ndjson')}
+          def save(name,v):(O/name).write_text(json.dumps(v,indent=2,sort_keys=True)+'\n')
+          def run(raw,launcher='arena.py'):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3',launcher],input=raw,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace'),round(time.monotonic()-start,6)
+              except subprocess.TimeoutExpired:return 124,'TIMEOUT',round(time.monotonic()-start,6)
+          f=openzip('frontier.zip');rec=openzip('recursion.zip');names=openzip('names.zip');z=arc(f.read('parent.zip'));site=json.loads(openzip('site.zip').read('results.json'))
+          assert site['meta']['git_revision']=='147f8f45ec79afdce12a7e8680f82952d7ca8478'
+          assert next(c for c in site['checkers'] if c['name']=='nucleus')['rev']=='a432781c2c200d51850e91f364b51f7ff34ea0f9'
+          assert f.read('violations.json').strip()==rec.read('violations.json').strip()==b'[]'
+          tests={r['name']:r for r in site['tests']};live={r['test']:r['exit_code'] for r in site['results'] if r['checker']=='nucleus'}
+          latest=inputs(z.read('current-corpus.zip'));assert len(latest)==371
+          d=O/'paired-controls';d.mkdir()
+          pairs=[];violations=[]
+          def control(name,raw,official,permitted,pin=True):
+              p=d/(name+'.ndjson');p.write_bytes(raw)
+              code,err,secs=run(raw)
+              actual=None;out=''
+              if pin:
+                  q=subprocess.run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db','leanchecker','--from-export',str(p)],capture_output=True,timeout=120)
+                  actual=q.returncode;out=q.stdout.decode(errors='replace')
+                  if (actual==0)!=(official==0):violations.append(['oracle',name,actual,official])
+              if code not in permitted:violations.append(['pair',name,code,permitted])
+              row={'name':name,'sha256':digest(raw),'exit':code,'official_expected':official,'official_exit':actual,'official_stdout':out,'stderr':err}
+              pairs.append(row);save('paired-controls.json',pairs)
+              print('PAIR',json.dumps(row),flush=True)
+          known={v['name']:v for v in json.loads(names.read('controls.json'))}
+          for name,exp in [('original-natDef',0),('equal-name-alias',0),('different-name-alias',1),('split-all',1)]:
+              raw=names.read('controls/'+name+'.ndjson');assert digest(raw)==known[name]['sha256']
+              control(name,raw,exp,[0] if name=='original-natDef' else ([0] if variant=='complete' else [0,2]) if name=='equal-name-alias' else [1],pin=name!='split-all')
+          for n in sorted(latest):
+              if n.startswith('renovation/') and 'level' in n:
+                  exp=tests[n]['outcome']
+                  if n.split('/')[-1].startswith(('105_','106_','107_','108_','109_','110_','111_','112_','113_','114_','115_','116_','117_','118_')):
+                      # The preview intentionally predates the full level renovation,
+                      # so its prescribed expectations, not its old checker, govern.
+                      code,err,secs=run(latest[n]);row={'name':n,'sha256':digest(latest[n]),'expected':exp,'exit':code,'stderr':err}
+                      pairs.append(row);save('paired-controls.json',pairs);print('PAIR',json.dumps(row),flush=True)
+                      if code not in ({0} if exp=='accept' else {1,2}):violations.append(['level-pair',n,code,exp])
+          # A genuine semantic-name alias must not hide a duplicate declaration.
+          raw=names.read('controls/equal-name-alias.ndjson')
+          rs=[json.loads(l) for l in raw.splitlines()];ind=next(r for r in rs if 'inductive' in r)
+          # Duplicate the same semantic block under a distinct table id.
+          dup=json.loads(json.dumps(ind));alias=next(iter(dup['inductive']['types'][0]['all']))
+          dup['inductive']['types'][0]['name']=alias
+          ix=rs.index(ind);rs.insert(ix+1,dup)
+          control('alias-duplicate-declaration',('\n'.join(json.dumps(r,separators=(',',':')) for r in rs)+'\n').encode(),1,[1,2],pin=False)
+          # Reuse both independent component receipts, not an assumed additive score.
+          proj=arc(z.read('projection.zip'));quot=arc(z.read('quotient.zip'))
+          census=arc(proj.read('census.zip'));qual=arc(census.read('qualified.zip'))
+          pk=arc(qual.read('base.zip'));k=arc(pk.read('base.zip'));identity=arc(k.read('base.zip'))
+          iota=arc(identity.read('base.zip'));comp=arc(iota.read('composition.zip'));ordinary=arc(comp.read('base.zip'));old=arc(ordinary.read('prior-qualification.zip'))
+          cohorts={'latest':latest,'preview':inputs(census.read('corpus.zip')),'current':inputs(ordinary.read('test-tarball.zip')),'prior':inputs(old.read('tarball.zip'))}
+          summaries={}
+          for cohort,ins in cohorts.items():
+              before={r['name']:r for r in json.loads(f.read(cohort+'-rows.json'))}
+              rr={r['name']:r for r in json.loads(rec.read(cohort+'-rows.json'))}
+              assert set(ins)==set(before)==set(rr)
+              rows=[]
+              for n,raw in ins.items():
+                  r=before[n];q=rr[n];assert digest(raw)==r['sha256']==q['sha256'] and r['expected']==q['expected']
+                  if cohort=='latest':assert tests[n]['sha256']==r['sha256'] and live[n]==r['exit'] and tests[n]['outcome']==r['expected']
+                  code,err,secs=run(raw);exp=r['expected']
+                  if code not in {'accept':{0,2},'reject':{1,2},'either':{0,1,2}}[exp]:violations.append([cohort,n,'prescribed',exp,code])
+                  for v in (r['exit'],q['exit']):
+                      if v in (0,1) and code!=v:violations.append([cohort,n,'lost decisive',v,code])
+                  row={'name':n,'sha256':r['sha256'],'expected':exp,'before':r['exit'],'recursive':q['exit'],'exit':code,'stderr':err,'seconds':secs}
+                  rows.append(row)
+                  with (O/(cohort+'-rows.jsonl')).open('a') as h:h.write(json.dumps(row)+'\n')
+              summary={'count':len(rows),'counts':dict(collections.Counter(r['exit'] for r in rows)),
+                       'changes':[{k:r[k] for k in ('name','before','exit','expected')} for r in rows if r['exit']!=r['before']]}
+              summaries[cohort]=summary;save(cohort+'-rows.json',rows)
+              print('COHORT',cohort,json.dumps(summary),flush=True)
+          save('summary.json',summaries)
+          ctr=[];seen=set()
+          # Every component control remains protected. Where official outcomes
+          # differ from an abstention, only accept a correct decisive refinement.
+          sources=[(proj,'controls/',json.loads(proj.read('controls.json'))),(quot,'controls/',json.loads(quot.read('controls.json')))]
+          for a,prefix,rows in sources:
+              for r in rows:
+                  raw=a.read(prefix+r['name']+'.ndjson');assert digest(raw)==r['sha256']
+                  if r['sha256'] in seen:continue
+                  seen.add(r['sha256']);code,err,_=run(raw)
+                  if code not in ({0,2} if r['official']==0 else {1,2}) or (r['exit'] in (0,1) and code!=r['exit']):violations.append(['control',r['name'],code,r['official']])
+                  ctr.append({'name':r['name'],'sha256':digest(raw),'exit':code,'official':r['official']})
+          bad=arc(z.read('quotient-falsifier.zip')).read('controls/equivalent-max-order.ndjson')
+          assert digest(bad)=='531e5fdfb708f73257dc5c9728ae49643a8f9766a7f308a38cad82b65f4db703'
+          code,_,_=run(bad);ctr.append({'name':'equivalent-max-order','sha256':digest(bad),'exit':code,'official':1})
+          if code not in (1,2):violations.append(['control','equivalent-max-order',code])
+          for a in (f,rec):
+              for r in json.loads(a.read('controls.json')):
+                  path='new-controls/'+r['name']+'.ndjson'
+                  if path not in a.namelist():continue
+                  raw=a.read(path);assert digest(raw)==r['sha256']
+                  if r['sha256'] in seen:continue
+                  seen.add(r['sha256']);code,err,_=run(raw)
+                  if r.get('authority_withdrawal'):allowed={1,2}
+                  else:allowed={0,2} if r['official']==0 else {1,2}
+                  if code not in allowed or (r['exit'] in (0,1) and r['exit']!=code):violations.append(['control',r['name'],code,r['exit']])
+                  ctr.append({'name':r['name'],'sha256':digest(raw),'exit':code,'previous':r['exit'],'allowed':sorted(allowed)})
+          save('controls.json',ctr);save('violations.json',violations)
+          print('CONTROLS',json.dumps(ctr),flush=True)
+          assert not violations,violations
+          assert summaries['latest']['counts'].get(0,0)>=137 and summaries['latest']['counts'].get(1,0)>=64
+          print('CONSEQUENTIAL_BOUNDARY_QUALIFIED',variant,flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-consequential-boundary-${{ matrix.variant }}
+          path: evidence-run/
+          retention-days: 60
