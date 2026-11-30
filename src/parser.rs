@@ -117,6 +117,20 @@ pub fn parse<R: BufRead>(reader: R) -> Result<ParsedExport, ParseError> {
 pub(crate) fn parse_ordinary_native(
     meta_value: Value, rows: &[Value],
 ) -> Result<ParsedExport, ParseError> {
+    parse_native_rows(meta_value, rows, false)
+}
+
+// Quot records are permitted only by the separate complete
+// compositional certificate; the ordinary route is unchanged.
+pub(crate) fn parse_composite_native(
+    meta_value: Value, rows: &[Value],
+) -> Result<ParsedExport, ParseError> {
+    parse_native_rows(meta_value, rows, true)
+}
+
+fn parse_native_rows(
+    meta_value: Value, rows: &[Value], allow_quot: bool,
+) -> Result<ParsedExport, ParseError> {
     let mut export = ParsedExport {
         meta: parse_meta_version(meta_value, "3.2.0")?,
         names: IdTable::default(),
@@ -128,13 +142,15 @@ pub(crate) fn parse_ordinary_native(
     for (i, value) in rows.iter().enumerate() {
         if value.get("in").is_none() && value.get("il").is_none()
             && value.get("ie").is_none() && value.get("def").is_none()
-            && value.get("thm").is_none() && value.get("axiom").is_none() {
+            && value.get("thm").is_none() && value.get("axiom").is_none()
+            && !(allow_quot && value.get("quot").is_some()) {
             return Err(malformed(i+2, "nonordinary native declaration"));
         }
         parse_record(&mut export, value.clone(), i+2)?;
     }
     if export.declarations.is_empty() || export.declarations.iter().enumerate().any(|(i,d)|
         !matches!(d, Declaration::Definition { .. } | Declaration::Theorem { .. })
+        && !(allow_quot && matches!(d, Declaration::Quot { .. }))
         && !(i+1==export.declarations.len() && matches!(d, Declaration::Axiom { .. }))) {
         return Err(ParseError::UnsupportedFormat("nonordinary native declaration".into()));
     }
