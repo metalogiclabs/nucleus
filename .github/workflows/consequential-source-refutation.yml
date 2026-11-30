@@ -55,9 +55,9 @@ jobs:
           git diff --cached -- src arena.py > evidence-run/candidate.patch
           git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
           tar -czf evidence-run/candidate-source.tar.gz src arena.py
-          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1 || { tail -160 evidence-run/rust-tests.log; exit 101; }
           python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
-          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1 || { tail -100 evidence-run/build.log; exit 101; }
           sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
       - name: Install pinned independent oracle for source pair qualification
         run: |
@@ -235,5 +235,13 @@ jobs:
         if: always()
         with:
           name: nucleus-consequential-scope-${{ matrix.variant }}
-          path: evidence-run/
+          path: |
+            evidence-run/*.json
+            evidence-run/*.jsonl
+            evidence-run/*.log
+            evidence-run/*.txt
+            evidence-run/*.patch
+            evidence-run/*.sha256
+            evidence-run/candidate-source.tar.gz
+            evidence-run/paired-controls/
           retention-days: 60
