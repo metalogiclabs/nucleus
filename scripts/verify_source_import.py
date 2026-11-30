@@ -155,6 +155,21 @@ def main():
                 or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"].get(k)} != changed):
             print("Invalid consequential distinction qualification lineage", file=sys.stderr)
             return 1
+    witness_path = root / "evidence/renovation-source-witness-qualification-20261201.json"
+    if witness_path.exists():
+        previous = manifest
+        if not consequential_path.exists():
+            print("Missing parent consequential qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(witness_path.read_text())
+        changed = {"src/renovation.rs", "src/renovation/nullary.rs", "src/renovation/nullary/parametric.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(consequential_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid source witness qualification lineage", file=sys.stderr)
+            return 1
     expected = manifest["runtime_files"]
     actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
     actual.update(("Cargo.toml", "Cargo.lock", "arena.py", "arena-flags.json"))

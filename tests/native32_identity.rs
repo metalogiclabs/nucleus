@@ -31,7 +31,7 @@ fn indexed_identity_native_and_negative_controls() {
     check("forged-rule",2);
     check("forged-recursor-type",2);
     check("forged-constructor-result",1);
-    check("wrong-owner",2);
+    check("wrong-owner",1);
     check("wrong-index-count",2);
     check("fake-projection",1);
     check("false-k-agreement",1);

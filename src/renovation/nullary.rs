@@ -320,6 +320,9 @@ pub(super) fn ordinary_outcome(rows:&[Value], meta:Value)->Option<super::Outcome
     }
 }
 
+pub(super) fn source_refutation(rows:&[Value])->Option<&'static str>{
+    parametric::source_refutation(rows)
+}
 pub(super) fn composite_outcome(rows:&[Value],meta:Value)->Option<super::Outcome>{
     composite::check(rows,meta)
 }

@@ -33,5 +33,5 @@ fn typed_k_native_and_negative_controls() {
     check("withdraw-k",1);
     check("forged-rhs",2);
     check("wrong-index-metadata",2);
-    check("wrong-ctor",2);
+    check("wrong-ctor",1);
 }
