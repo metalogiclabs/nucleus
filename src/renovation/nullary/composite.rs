@@ -9,11 +9,11 @@ use crate::environment::{ConstantDecl,Environment};
 use crate::id::NameId;
 use crate::inductive::ClosedNonrecursiveDerivation;
 use crate::level::LevelTerm;
-use crate::syntax::Declaration;
+use crate::syntax::{Declaration,QuotKind};
 use crate::typecheck::{TypeChecker,TypeValue};
 use crate::value::EnvFrame;
 
-enum Stage { Family(parametric::CertifiedFamily), Ordinary(usize) }
+enum Stage { Family(parametric::CertifiedFamily), Ordinary(usize), Quotient(usize) }
 
 pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     need(rows.len()<=MAX_RECORDS)?;
@@ -24,22 +24,55 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     let mut ordinary_rows=Vec::new();
     let mut count=0usize;
     let mut families=0usize;
+    let mut quotient_count=0usize;
+    let mut eq_certified=false;
+    let renovated=meta.pointer("/meta/lean/githash").and_then(Value::as_str)
+        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd");
     for row in rows{
         if keys(row,&["inductive"]){
-            let cert=prior.certify(&tables,row.get("inductive")?)?;
+            need(quotient_count==0 || quotient_count==4)?;
+            let block=row.get("inductive")?;
+            let cert=prior.certify(&tables,block)?;
+            if let [ty]=arr(block,"types")? {
+                if tables.name(num(ty,"name")?,0,"Eq") {
+                    // Quot.lift's equality dependency must be the
+                    // independently reconstructed identity family.
+                    eq_certified=parametric::checked_identity(&tables,block).is_some();
+                }
+            }
             need(cert.signatures.iter().all(|s|names.insert(s.name)))?;
             stages.push(Stage::Family(cert));
             families+=1;
+            continue;
+        }
+        if keys(row,&["quot"]){
+            need(renovated && eq_certified && quotient_count<4)?;
+            let q=row.get("quot")?;
+            need(keys(q,&["kind","name","levelParams","type"]))?;
+            let roles=["type","ctor","lift","ind"];
+            need(q.get("kind")?.as_str()?==roles[quotient_count])?;
+            let n=num(q,"name")?;
+            need(tables.valid_name(n)&&names.insert(NameId(u64::try_from(n).ok()?)))?;
+            let ps=numbers(q,"levelParams")?;
+            let mut unique=HashSet::new();
+            need(ps.iter().all(|&p|tables.valid_name(p)&&unique.insert(p)))?;
+            need(num(q,"type")?<tables.exprs.len())?;
+            stages.push(Stage::Quotient(count));
+            count+=1;
+            quotient_count+=1;
+            ordinary_rows.push(row.clone());
             continue;
         }
         let (item,is_def)=if keys(row,&["def"]){(row.get("def")?,true)}
         else if keys(row,&["thm"]){(row.get("thm")?,false)}
         else {
             if keys(row,&["ie","letE"]){tables.add_ordinary_let(row)?;}
+            else if keys(row,&["ie","proj"]){tables.add_projection(row)?;}
             else{tables.add(row)?;}
             ordinary_rows.push(row.clone());
             continue;
         };
+        need(quotient_count==0 || quotient_count==4)?;
         if is_def {
             need(keys(item,&["all","hints","levelParams","name","safety","type","value"]))?;
             need(item.get("safety")?.as_str()?=="safe")?;
@@ -57,10 +90,10 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
         count+=1;
         ordinary_rows.push(row.clone());
     }
-    need(families>0&&count>0)?;
+    need(families>0&&count>quotient_count&&(quotient_count==0||quotient_count==4))?;
     // No version relabeling. Only ordinary and table rows enter
     // the shared native parser. Family authority is reconstructed.
-    let export=crate::parser::parse_ordinary_native(meta,&ordinary_rows).ok()?.resolve().ok()?;
+    let export=crate::parser::parse_composite_native(meta,&ordinary_rows).ok()?.resolve().ok()?;
     need(export.declarations.len()==count)?;
     let limits=crate::checker::Limits::default();
     let policy=DeltaPolicy::GuardedSemanticFallback;
@@ -71,9 +104,17 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
                 let mut derivation=ClosedNonrecursiveDerivation::begin(&env);
                 derivation.promote_all(&export,cert.signatures,limits.judgment_steps,policy).ok()?;
                 env=derivation.finish();
+                if let Some((name,spec))=cert.projection{
+                    env=env.install_projection_spec(name,spec).ok()?;
+                }
                 if let Some((name,reduction))=cert.reduction{
                     env=env.install_recursor_reduction(name,reduction).ok()?;
                 }
+            },
+            Stage::Quotient(i)=>{
+                let Declaration::Quot{name,level_params,ty,kind}=export.declarations.get(i)? else{return None};
+                env=crate::checker::check_quot_declaration(&export,&env,*name,level_params,*ty,*kind,limits,policy,true).ok()?;
+                if *kind==QuotKind::Ind { need(env.quot_primitives().is_some())?; }
             },
             Stage::Ordinary(i)=>{
                 let (name,ps,ty,value,hint)=match export.declarations.get(i)?{

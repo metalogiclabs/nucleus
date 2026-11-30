@@ -472,6 +472,7 @@ fn check_export_with_policy(
                     kind,
                     limits,
                     delta_policy,
+                    false,
                 ) {
                     Ok(extended) => {
                         environment = extended;
@@ -1607,7 +1608,7 @@ fn is_quot_mk_application(
         && are_bvars(export, &arguments, &[carrier, relation, value])
 }
 
-fn is_quot_type(export: &ResolvedExport, expression: ExprId, level: NameId) -> bool {
+fn is_quot_type(export: &ResolvedExport, expression: ExprId, level: NameId, renovated: bool) -> bool {
     let Some((domains, result)) = pi_spine(export, expression, 2) else {
         return false;
     };
@@ -1616,7 +1617,16 @@ fn is_quot_type(export: &ResolvedExport, expression: ExprId, level: NameId) -> b
     };
     is_sort_parameter(export, *carrier, level)
         && is_quot_relation_type(export, *relation, 0)
-        && is_sort_parameter(export, result, level)
+        && if renovated {
+            // Independently recognize precisely max(1,u), not just a
+            // nonzero sampled sort or a claimed exporter version.
+            let Some(Expr::Sort(l)) = export.exprs.get(result) else { return false; };
+            let Some(Level::Max(a,b)) = export.levels.get(*l) else { return false; };
+            let one = |l| matches!(export.levels.get(l), Some(Level::Succ(z))
+                if matches!(export.levels.get(*z), Some(Level::Zero)));
+            let param = |l| matches!(export.levels.get(l), Some(Level::Param(p)) if *p == level);
+            one(*a) && param(*b)
+        } else { is_sort_parameter(export, result, level) }
 }
 
 fn is_quot_mk_type(
@@ -1759,7 +1769,7 @@ fn is_quot_ind_type(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn check_quot_declaration(
+pub(crate) fn check_quot_declaration(
     export: &ResolvedExport,
     environment: &Environment,
     name: NameId,
@@ -1768,12 +1778,13 @@ fn check_quot_declaration(
     kind: QuotKind,
     limits: Limits,
     delta_policy: DeltaPolicy,
+    renovated: bool,
 ) -> Result<Environment, Verdict> {
     let exact = match kind {
         QuotKind::Type => {
             matches!(level_params, [level]
                 if name_is_root_str(export, name, "Quot")
-                    && is_quot_type(export, ty, *level))
+                    && is_quot_type(export, ty, *level, renovated))
         }
         QuotKind::Ctor => {
             let Some(quotient) = quotient_parent(export, name, "mk") else {

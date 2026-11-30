@@ -298,6 +298,7 @@ fn checked_family_with_prior(t:&Tables,b:&Value,prior:&HashMap<usize,T>)->Option
 pub(super) struct CertifiedFamily {
     pub(super) signatures:Vec<crate::inductive::DerivedSignature>,
     pub(super) reduction:Option<(crate::id::NameId,crate::machine::RecursorReduction)>,
+    pub(super) projection:Option<(crate::id::NameId,crate::machine::ProjectionSpec)>,
 }
 #[derive(Default)]
 pub(super) struct PriorFamilies(HashMap<usize,T>);
@@ -306,7 +307,7 @@ pub(super) struct PriorFamilies(HashMap<usize,T>);
 // every binder and recursor rule from that source shape, not a
 // declaration name or a stored K bit. Conservative names/flags
 // constrain the first fragment; they never suffice for admission.
-fn checked_identity(t:&Tables,b:&Value)->Option<CertifiedFamily>{
+pub(super) fn checked_identity(t:&Tables,b:&Value)->Option<CertifiedFamily>{
     use crate::id::{ExprId,NameId};
     use crate::inductive::{DerivedSignature,OpaqueInductiveKind};
     let mut fuel=Budget(100_000);
@@ -380,7 +381,7 @@ fn checked_identity(t:&Tables,b:&Value)->Option<CertifiedFamily>{
         signature(ind,OpaqueInductiveKind::Type)?,
         signature(ctor,OpaqueInductiveKind::Constructor)?,
         signature(rec,OpaqueInductiveKind::Recursor)?],
-        reduction:Some((name(r)?,reduction))})
+        reduction:Some((name(r)?,reduction)),projection:None})
 }
 
 // Closed direct unary recursion: I : Type, zero : I, succ : I -> I.
@@ -450,7 +451,7 @@ fn checked_unary_recursion(t:&Tables,b:&Value)->Option<(CertifiedFamily,usize,T)
     }
     Some((CertifiedFamily{signatures:vec![signature(ind,OpaqueInductiveKind::Type)?,
         signature(base,OpaqueInductiveKind::Constructor)?,signature(step,OpaqueInductiveKind::Constructor)?,
-        signature(rec,OpaqueInductiveKind::Recursor)?],reduction:Some((name(r)?,RecursorReduction{
+        signature(rec,OpaqueInductiveKind::Recursor)?],projection:None,reduction:Some((name(r)?,RecursorReduction{
             k:false,num_params:0,num_indices:0,level_params:ps.into_iter().map(name).collect::<Option<Vec<_>>>()?,
             rules:checked_rules,
         }))},i,ind_ty))
@@ -476,7 +477,7 @@ impl PriorFamilies {
             for row in arr(b,tag)? {out.push(signature(row,kind)?);}
         }
         if f.params==0 && f.universes.is_empty() {
-            need(self.0.insert(f.name,f.ty).is_none())?;
+            need(self.0.insert(f.name,f.ty.clone()).is_none())?;
         }
         let ind=arr(b,"types")?.first()?;
         let rec=arr(b,"recs")?.first()?;
@@ -506,7 +507,29 @@ impl PriorFamilies {
                 level_params:params(rec)?,rules:checked,
             }))
         }else{None};
-        Some(CertifiedFamily{signatures:out,reduction})
+        // The reconstructed family (not its exported flags alone) owns
+        // the constructor telescope. Keep eta disabled in this ablation.
+        // Restrict the first bridge to families whose sort is never Prop.
+        let (_,tail)=peel(f.ty.clone(),f.params)?;
+        let projection=if f.projections && !eval_zero(&as_sort(&tail)?,false){
+            use crate::machine::{ProjectionSpec,ProjectionFieldType};
+            let [ctor]=arr(b,"ctors")? else{return None};
+            let [fields]=f.fields.as_slice() else{return None};
+            let mut body=num(ctor,"type")?;
+            for _ in 0..f.params { body=t.binder(body,true)?.1; }
+            let mut field_types=Vec::new();
+            for _ in fields {
+                let (domain,rest)=t.binder(body,true)?;
+                field_types.push(ProjectionFieldType::Derived(ExprId(u64::try_from(domain).ok()?)));
+                body=rest;
+            }
+            let name=|i:usize|u64::try_from(i).ok().map(NameId);
+            Some((name(f.name)?,ProjectionSpec{
+                constructor:name(num(ctor,"name")?)?,num_params:f.params,
+                field_types,eta_expandable:false,
+            }))
+        }else{None};
+        Some(CertifiedFamily{signatures:out,reduction,projection})
     }
 }
 
