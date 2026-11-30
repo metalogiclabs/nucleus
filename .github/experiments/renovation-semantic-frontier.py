@@ -79,8 +79,12 @@ fn partition_compare(a:&LevelTerm,b:&LevelTerm,inequality:bool,budget:&mut Budge
     }
     Some(true)
 }
-pub(crate) fn partition_leq(a:&LevelTerm,b:&LevelTerm,budget:usize)->Option<bool>{
-    partition_compare(a,b,true,&mut Budget::new(budget))
+pub(crate) fn partition_leq(a:&LevelTerm,b:&LevelTerm,remaining:&mut usize)->Option<bool>{
+    let allowance=(*remaining).min(16_384);
+    let mut budget=Budget::new(allowance);
+    let result=partition_compare(a,b,true,&mut budget);
+    *remaining-=allowance-budget.remaining;
+    result
 }
 thread_local!{static RENOVATED_LEVELS:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 pub(crate) fn with_renovated_levels<T>(f:impl FnOnce()->T)->T{
@@ -157,8 +161,7 @@ fn leq(a:&U,b:&U,fuel:&mut Budget,depth:usize)->Option<bool>{
     }
     if leq_sufficient(a,b,fuel,depth)?{return Some(true)}
     let x=lower(a,fuel,depth)?;let y=lower(b,fuel,depth)?;
-    let allowance=fuel.0.min(16_384);fuel.0-=allowance;
-    crate::level::partition_leq(&x,&y,allowance)
+    crate::level::partition_leq(&x,&y,&mut fuel.0)
 }
 '''
     p.write_text(s[:start]+original.replace("leq(","leq_sufficient(")+wrapper+s[end:])
