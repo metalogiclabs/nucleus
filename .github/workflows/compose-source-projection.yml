@@ -157,7 +157,7 @@ jobs:
           assert seen==set(prior_controls)
           save('controls.json',ctr);save('violations.json',violations)
           assert not violations,violations
-          assert summaries['latest']['counts']=={'0':145,'1':84,'2':142}
+          assert summaries['latest']['counts']=={0:145,1:84,2:142}
           print('SOURCE_PROJECTION_COMPOSITION_QUALIFIED',flush=True)
           PY
       - uses: actions/upload-artifact@v4
