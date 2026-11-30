@@ -1,0 +1,122 @@
+name: Publish exact qualified renovation source
+on:
+  push:
+    branches: [test/renovation-composition-68988297]
+    paths: ['.github/workflows/publish-renovation-composition.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PARENT: c34ceab8bfa6c233bd272b95a280954aa32fad61
+      RELEASE: research/renovation-qualified-20261201
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify successful qualification and authenticate evidence
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nucleus-publish"
+          D="$RUNNER_TEMP/nucleus-publish"
+          gh api repos/metalogiclabs/nucleus/actions/runs/46519708972 > "$D/run.json"
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15425399214/zip > "$D/qualified.zip"
+          printf '%s  %s\n' cb5e04b11660cc718dfbc9894dfc3a6679c9c4c28112b98ee380fb3919ffb3f8 "$D/qualified.zip" | sha256sum -c -
+          python3 - "$D" <<'PY'
+          import json,pathlib,sys,zipfile
+          d=pathlib.Path(sys.argv[1]);r=json.loads((d/'run.json').read_text())
+          assert r['head_sha']=='8df26e59441da128c34971cdc7c32e2bc21fb424' and r['conclusion']=='success'
+          z=zipfile.ZipFile(d/'qualified.zip');assert z.testzip() is None
+          assert z.read('violations.json').strip()==b'[]'
+          assert z.read('candidate-src-tree.txt').strip()==b'4d4f626b4b8f715aaa9cbeef88b5a357ed916382'
+          s=json.loads(z.read('summary.json'));assert s['latest']['count']==371 and s['latest']['counts']=={'0':117,'1':63,'2':191}
+          assert sum(v['count'] for v in s.values())==1439
+          c=json.loads(z.read('controls.json'));assert len(c)==29
+          assert next(v for v in c if v['name']=='equivalent-max-order')['exit']==2
+          (d/'candidate-source.tar.gz').write_bytes(z.read('candidate-source.tar.gz'))
+          (d/'summary.json').write_bytes(z.read('summary.json'));(d/'controls.json').write_bytes(z.read('controls.json'))
+          PY
+          git checkout --detach "$PARENT"
+          test "$(git rev-parse HEAD:src)" = 2a3a066c4232b1edf733585e68f1c09221651324
+          python3 scripts/verify_source_import.py
+          tar -xzf "$D/candidate-source.tar.gz" -C .
+          git add src arena.py
+          test "$(git rev-parse "$(git write-tree)":src)" = 4d4f626b4b8f715aaa9cbeef88b5a357ed916382
+          test "$(git hash-object arena.py)" = 0e9681db8d0ee1ce55a7d448c9b11e8d721ded15
+          test "$(git diff --cached --name-only | sort | tr '\n' ' ')" = 'arena.py src/checker.rs src/parser.rs src/renovation/nullary/composite.rs src/renovation/nullary/parametric.rs '
+      - name: Bind exact runtime and new qualification to existing source lineage
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/nucleus-publish" <<'PY'
+          import hashlib,json,pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          parent=pathlib.Path('evidence/native32-unary-recursion-qualification-20261127.json')
+          prev=json.loads(parent.read_text())
+          runtime=prev['runtime_files']
+          expected={'arena.py','src/checker.rs','src/parser.rs','src/renovation/nullary/composite.rs','src/renovation/nullary/parametric.rs'}
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          files={}
+          for name,old in runtime.items():
+              raw=pathlib.Path(name).read_bytes()
+              entry=dict(old)
+              entry['sha256']=sha(raw)
+              if 'git_blob' in entry:entry['git_blob']=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+              if 'git_blob_sha' in entry:entry['git_blob_sha']=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+              files[name]=entry
+          assert {n for n in runtime if files[n]['sha256']!=runtime[n]['sha256']}==expected
+          manifest=dict(prev)
+          for k in ('current_corpus','current_gains','prior_corpus','prior_gains','controls','qualification_run','candidate_src_tree','parent_manifest_sha256','changed_runtime_files','runtime_files'):
+              manifest.pop(k,None)
+          manifest.update(status='WARRANTED_BOUNDED',qualification_run=46519708972,
+                          qualification_artifact=15425399214,qualification_artifact_sha256='cb5e04b11660cc718dfbc9894dfc3a6679c9c4c28112b98ee380fb3919ffb3f8',
+                          candidate_src_tree='4d4f626b4b8f715aaa9cbeef88b5a357ed916382',
+                          parent_manifest_sha256=sha(parent.read_bytes()),
+                          changed_runtime_files=sorted(expected),runtime_files=files,
+                          corpus_summary={k:{x:v[x] for x in ('count','counts','before_counts','prescribed_counts')} for k,v in json.loads((d/'summary.json').read_text()).items()},
+                          controls=json.loads((d/'controls.json').read_text()))
+          out=pathlib.Path('evidence/renovation-composition-qualification-20261201.json');out.write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
+          p=pathlib.Path('scripts/verify_source_import.py');s=p.read_text();marker='    expected = manifest["runtime_files"]'
+          assert s.count(marker)==1
+          block=[
+              '    composed_path = root / "evidence/renovation-composition-qualification-20261201.json"',
+              '    if composed_path.exists():',
+              '        previous = manifest',
+              '        if not unary_path.exists():',
+              '            print("Missing parent unary qualification", file=sys.stderr)',
+              '            return 1',
+              '        manifest = json.loads(composed_path.read_text())',
+              '        changed = {"arena.py", "src/checker.rs", "src/parser.rs",',
+              '                   "src/renovation/nullary/composite.rs",',
+              '                   "src/renovation/nullary/parametric.rs"}',
+              '        if (manifest.get("status") != "WARRANTED_BOUNDED"',
+              '                or manifest.get("parent_manifest_sha256") != hashlib.sha256(unary_path.read_bytes()).hexdigest()',
+              '                or set(manifest["runtime_files"]) != set(previous["runtime_files"])',
+              '                or set(manifest["changed_runtime_files"]) != changed',
+              '                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):',
+              '            print("Invalid renovation composition qualification lineage", file=sys.stderr)',
+              '            return 1',
+          ]
+          p.write_text(s.replace(marker,'\n'.join(block)+'\n'+marker))
+          PY
+          python3 scripts/verify_source_import.py
+          git add scripts/verify_source_import.py evidence/renovation-composition-qualification-20261201.json
+          git diff --cached --check
+      - name: Publish isolated exact-source branch; refuse to overwrite any branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Qualify renovation projection, quotient and export-boundary composition"
+          test "$(git rev-parse HEAD:src)" = 4d4f626b4b8f715aaa9cbeef88b5a357ed916382
+          test "$(git rev-parse HEAD^)" = "$PARENT"
+          python3 scripts/verify_source_import.py
+          if git ls-remote --exit-code --heads origin "$RELEASE" >/dev/null 2>&1; then
+            echo "Release branch already exists; refusing overwrite" >&2; exit 1
+          fi
+          git push origin "HEAD:refs/heads/$RELEASE"
+          echo "PUBLISHED_COMMIT $(git rev-parse HEAD)"
