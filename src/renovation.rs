@@ -323,7 +323,7 @@ fn check_inner<R: BufRead>(reader: R, verified_header: bool, native_meta:Option<
         // Object order is irrelevant, but every decoded key was checked
         // for uniqueness before any admission or refutation is considered.
         if let Some(rows) = whole_export.as_mut() {
-            if rows.len() < nullary::MAX_RECORDS {
+            if rows.len() < nullary::max_records() {
                 rows.push(row.clone());
             } else {
                 whole_export = None;

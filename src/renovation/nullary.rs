@@ -11,7 +11,10 @@ use super::Features;
 mod parametric;
 mod composite;
 
-pub(super) const MAX_RECORDS: usize = 4096;
+const MAX_RECORDS: usize = 4096;
+pub(super) fn max_records()->usize{
+    if crate::renovation::receiver_profile(){16_384}else{MAX_RECORDS}
+}
 
 #[derive(Clone, Debug)]
 enum Level { Zero, Succ(usize), Param(usize), Max(usize,usize), IMax(usize,usize) }
@@ -258,7 +261,7 @@ pub(super) fn admits(rows:&[Value])->bool {
         let b=block.get("inductive")?;
         t.block(b).or_else(||parametric::block(&t,b))
     }
-    rows.len()<=MAX_RECORDS&&check(rows).is_some()
+    rows.len()<=max_records()&&check(rows).is_some()
 }
 
 /// Reuse the existing typed core for an export containing only safe ordinary
@@ -269,7 +272,7 @@ pub(super) fn admits(rows:&[Value])->bool {
 /// may cross this boundary. Unsupported syntax never supplies ACCEPT.
 pub(super) fn ordinary_outcome(rows:&[Value], meta:Value)->Option<super::Outcome>{
     use crate::verdict::Verdict;
-    if rows.len()>MAX_RECORDS {return None;}
+    if rows.len()>max_records() {return None;}
     let mut tables=Tables::new();
     let mut declarations=0usize;
     let mut final_axiom=false;
@@ -328,7 +331,7 @@ pub(super) fn composite_outcome(rows:&[Value],meta:Value)->Option<super::Outcome
 }
 
 pub(super) fn projection_outcome(rows:&[Value])->Option<super::Outcome>{
-    if rows.len()>MAX_RECORDS{return None}
+    if rows.len()>max_records(){return None}
     parametric::projection_export(rows)
 }
 

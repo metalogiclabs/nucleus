@@ -120,6 +120,116 @@ def membership_refutation(raw):
     return None
 
 
+
+def scope_refutation(raw):
+    """Carry binder depth and universe support from the DAG to safe roots.
+
+    Each summary is exact for the handled expression grammar. Unresolved
+    records, names, aliases, unsupported schemas and resource bounds decline.
+    No rejection is inferred from an unused expression table entry.
+    """
+    def need(b):
+        if not b: raise ValueError("unresolved scope")
+    def nat(x):
+        need(type(x) is int and 0 <= x < 2**64)
+        return x
+    def exact(obj,keys):
+        need(isinstance(obj,dict) and set(obj)==set(keys.split()))
+    def summary(*xs):
+        ps=frozenset().union(*(x[1] for x in xs))
+        need(len(ps)<=64)
+        return max((x[0] for x in xs),default=0),ps
+    def bind(x):
+        return max(0,x[0]-1),x[1]
+    try:
+        lines=raw.splitlines()
+        if not lines or len(lines)>65_537:return None
+        header=json.loads(lines[0],object_pairs_hook=_unique_object)
+        exact(header,"meta")
+        if header["meta"]["format"]["version"] not in ("3.1.0","3.2.0"):return None
+        names={0:0};intern={};levels={0:frozenset()};expr={};roots=[];decls=set()
+        empty=frozenset()
+        def name(i):return names[nat(i)]
+        def level(i):return levels[nat(i)]
+        def en(i):return expr[nat(i)]
+        def register(d,kind):
+            schemas={
+              "def":"all hints levelParams name safety type value",
+              "thm":"all levelParams name type value",
+              "axiom":"isUnsafe levelParams name type",
+              "quot":"kind levelParams name type",
+              "ind":"all ctors isRec isUnsafe levelParams name numIndices numNested numParams type",
+              "ctor":"cidx induct isUnsafe levelParams name numFields numParams type",
+              "rec":"all isUnsafe k levelParams name numIndices numMinors numMotives numParams rules type",
+            }
+            if kind=="ind":
+                extras={"isReflexive"} if "isReflexive" in d else {"isImpredicative","isK","hasProjections","hasEta","hasLargeElim"}
+                need(set(d)==set(schemas[kind].split())|extras)
+            else:exact(d,schemas[kind])
+            n=name(d["name"]);need(n!=0 and n not in decls);decls.add(n)
+            ps=[name(i) for i in d["levelParams"]];need(len(ps)==len(set(ps)) and len(ps)<=64)
+            if kind in ("ind","ctor","rec","axiom"):need(type(d["isUnsafe"]) is bool)
+            safe=d["safety"]=="safe" if kind=="def" else not d.get("isUnsafe",False)
+            if safe and kind not in ("rec","quot"):
+                bound=frozenset(ps)
+                roots.append((en(d["type"]),bound))
+                if kind in ("def","thm"):roots.append((en(d["value"]),bound))
+        for line in lines[1:]:
+            r=json.loads(line,object_pairs_hook=_unique_object);need(isinstance(r,dict))
+            if "in" in r:
+                i=nat(r["in"]);need(i not in names and i!=0)
+                k="str" if "str" in r else "num";exact(r,"in "+k)
+                d=r[k];exact(d,"pre "+("str" if k=="str" else "i"))
+                v=d["str"] if k=="str" else nat(d["i"])
+                if k=="str":need(type(v) is str)
+                names[i]=intern.setdefault((name(d["pre"]),k,v),len(intern)+1)
+            elif "il" in r:
+                i=nat(r["il"]);need(i not in levels)
+                k,=set(r)-{"il"}
+                if k=="param":s=frozenset([name(r[k])])
+                elif k=="succ":s=level(r[k])
+                elif k in ("max","imax"):
+                    a,b=r[k];s=level(a)|level(b);need(len(s)<=64)
+                else:raise ValueError("unsupported level")
+                levels[i]=s
+            elif "ie" in r:
+                i=nat(r["ie"]);need(i not in expr)
+                k,=set(r)-{"ie"};v=r[k]
+                if k=="bvar":s=nat(v)+1,empty
+                elif k=="sort":s=0,level(v)
+                elif k=="const":
+                    exact(v,"name us");name(v["name"])
+                    s=summary(*((0,level(l)) for l in v["us"]))
+                elif k=="app":exact(v,"fn arg");s=summary(en(v["fn"]),en(v["arg"]))
+                elif k in ("lam","forallE"):
+                    exact(v,"binderInfo body name type");name(v["name"])
+                    need(v["binderInfo"] in ("default","implicit","strictImplicit","instImplicit"))
+                    s=summary(en(v["type"]),bind(en(v["body"])))
+                elif k=="letE":
+                    exact(v,"name type value body nondep");name(v["name"]);need(type(v["nondep"]) is bool)
+                    s=summary(en(v["type"]),en(v["value"]),bind(en(v["body"])))
+                elif k=="proj":
+                    exact(v,"typeName idx struct");name(v["typeName"]);nat(v["idx"]);s=en(v["struct"])
+                elif k in ("natVal","strVal"):
+                    need(type(v) is str);s=0,empty
+                else:raise ValueError("unsupported expression")
+                expr[i]=s
+            elif set(r)=={"inductive"}:
+                d=r["inductive"];exact(d,"types ctors recs")
+                for k,kind in (("types","ind"),("ctors","ctor"),("recs","rec")):
+                    for a in d[k]:register(a,kind)
+            elif len(r)==1 and next(iter(r)) in ("def","thm","axiom","quot"):
+                k=next(iter(r));register(r[k],k)
+            else:raise ValueError("unsupported record")
+        # Every checked declaration root is closed in term variables and
+        # only uses universe parameter names declared by that root.
+        for (depth,params),bound in roots:
+            if depth:return "source-root-loose-bound-variable"
+            if not params<=bound:return "source-root-undeclared-universe"
+        return None
+    except (KeyError,TypeError,ValueError,RecursionError,UnicodeError,OverflowError):
+        return None
+
 def main():
     root = Path(__file__).resolve().parent
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
@@ -136,6 +246,11 @@ def main():
     # Preserve the binary's raw verdict, including errors or termination.
     proc = subprocess.run([str(root / "target/release/metatron-kernel")],
                           input=raw, env=env)
+    if proc.returncode==2:
+        reason=scope_refutation(raw)
+        if reason is not None:
+            print(f"NUCLEUS_EXPORT_REFUTATION: {reason}",file=sys.stderr)
+            return 1
     return proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
 
 

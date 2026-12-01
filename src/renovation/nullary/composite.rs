@@ -16,7 +16,7 @@ use crate::value::EnvFrame;
 enum Stage { Family(parametric::CertifiedFamily,Option<[NameId;4]>,Option<NameId>), Ordinary(usize), Quotient(usize) }
 
 pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
-    need(rows.len()<=MAX_RECORDS)?;
+    need(rows.len()<=max_records())?;
     let mut tables=Tables::new();
     let mut prior=parametric::PriorFamilies::default();
     let mut stages=Vec::new();
