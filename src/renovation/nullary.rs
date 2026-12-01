@@ -350,3 +350,76 @@ mod tests {
         assert!(t.add(&serde_json::json!({"ie":0,"const":{"name":2,"us":[]}})).is_none());
     }
 }
+
+// Necessary source condition, never an admission rule. At the pinned
+// renovated interface infer_proj first requires the declared inductive
+// name and then has_projections(). An explicit false flag rules out a
+// used projection even when the scrutinee's type is otherwise unsupported.
+// All visited nodes have exact table dependencies. Table presence alone
+// is not a use; root traversal begins only at a checked declaration.
+pub(super) fn used_forbidden_projection(rows:&[Value])->Option<bool>{
+    use std::collections::HashMap;
+    fn used(t:&Tables,root:usize,blocked:&HashSet<usize>,
+            lets:&HashMap<usize,[usize;3]>,fuel:&mut usize)->Option<bool>{
+        let mut stack=vec![root];let mut visited=HashSet::new();
+        while let Some(i)=stack.pop(){
+            if !visited.insert(i){continue}
+            *fuel=fuel.checked_sub(1)?;
+            match t.exprs.get(i)?{
+                Expr::Proj(n,_,s)=>{
+                    if blocked.contains(n){return Some(true)}
+                    stack.push(*s);
+                },
+                Expr::App(a,b)|Expr::Pi(a,b)|Expr::Lam(a,b)=>{
+                    stack.push(*a);stack.push(*b);
+                },
+                Expr::OrdinaryLet=>stack.extend(lets.get(&i)?.iter().copied()),
+                Expr::BVar(_)|Expr::Sort(_)|Expr::Const(..)|Expr::OrdinaryNatLiteral=>{},
+            }
+        }
+        Some(false)
+    }
+    fn register(t:&Tables,d:&Value,names:&mut HashSet<usize>)->Option<usize>{
+        let n=num(d,"name")?;
+        need(t.valid_name(n)&&names.insert(n))?;
+        Some(n)
+    }
+    let mut t=Tables::new();
+    let mut names=HashSet::new();let mut blocked=HashSet::new();
+    let mut lets=HashMap::new();let mut fuel=100_000;
+    for row in rows{
+        if keys(row,&["inductive"]){
+            let b=row.get("inductive")?;
+            need(keys(b,&["types","ctors","recs"]))?;
+            for ty in arr(b,"types")?{
+                let name=register(&t,ty,&mut names)?;
+                if boolean(ty,"isUnsafe")==Some(false)&&boolean(ty,"hasProjections")==Some(false){
+                    blocked.insert(name);
+                }
+            }
+            for d in arr(b,"ctors")?.iter().chain(arr(b,"recs")?){
+                register(&t,d,&mut names)?;
+            }
+        }else if keys(row,&["def"])||keys(row,&["thm"])||keys(row,&["axiom"]){
+            let (d,safe,has_value)=if let Some(d)=row.get("def"){
+                (d,d.get("safety")?.as_str()?=="safe",true)
+            }else if let Some(d)=row.get("thm"){(d,true,true)}
+            else{let d=row.get("axiom")?;(d,boolean(d,"isUnsafe")?==false,false)};
+            let n=register(&t,d,&mut names)?;
+            if safe{
+                if used(&t,num(d,"type")?,&blocked,&lets,&mut fuel)?{return Some(true)}
+                if has_value&&used(&t,num(d,"value")?,&blocked,&lets,&mut fuel)?{return Some(true)}
+            }
+            let _=n;
+        }else if keys(row,&["quot"]){
+            register(&t,row.get("quot")?,&mut names)?;
+        }else if keys(row,&["ie","proj"]){t.add_projection(row)?;}
+        else if keys(row,&["ie","letE"]){
+            t.add_ordinary_let(row)?;
+            let p=row.get("letE")?;
+            lets.insert(num(row,"ie")?,[num(p,"type")?,num(p,"value")?,num(p,"body")?]);
+        }else if keys(row,&["ie","natVal"]){t.add_nat_literal(row)?;}
+        else{t.add(row)?;}
+    }
+    Some(false)
+}
