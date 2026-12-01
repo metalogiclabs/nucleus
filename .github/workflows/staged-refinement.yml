@@ -1,0 +1,203 @@
+name: Qualify staged identity refinement over unchanged decisive parent
+on:
+  push:
+    branches: [test/renovation-staged-refinement-20261201]
+    paths: ['.github/workflows/staged-refinement.yml', '.github/experiments/staged-refinement.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [staged]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Authenticate exact published receiver and independent artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src arena.py arena-flags.json Cargo.toml Cargo.lock evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = b67019ad21996e7dadd53268d4ed967daefbbe88
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > evidence-run/harness.txt
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15439683549/zip > evidence-run/receiver.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15440818111/zip > evidence-run/cap.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15440219420/zip > evidence-run/scope.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15440488687/zip > evidence-run/failed-composition.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15437290546/zip > evidence-run/qualified.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15430357023/zip > evidence-run/frontier.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15429902618/zip > evidence-run/recursion.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15436208630/zip > evidence-run/learning.zip
+          printf '%s  %s\n' 79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7 evidence-run/receiver.zip 696b9c8be0dc11703ac4eb7c511f865248a8b0d58ada5436ba01db5bbe8802b2 evidence-run/cap.zip 5fb14d37aa8d9b7351d7f9b4e604da997b8642b055e5cab7bd60c6d3e62303a5 evidence-run/scope.zip 28d3c77e6eb6116905f2af2881762168b4ff36049f50857733a49d24fbe04378 evidence-run/failed-composition.zip 58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75 evidence-run/qualified.zip d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06 evidence-run/frontier.zip 5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c evidence-run/recursion.zip 0feab091cfca9c810aea88dd46b16fcfb7538aa8e37ad1fefe890567b12edec9 evidence-run/learning.zip | sha256sum -c -
+      - name: Restore exact bounded source and enable only UNKNOWN refinement
+        run: |
+          set -euo pipefail
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15440928996/zip > evidence-run/shared.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15442475106/zip > evidence-run/fallback.zip
+          printf '%s  %s\n' 38974758a31e8382f7d2b145f4832e4fb2f79fc28d366b50edee05c21acf2c0c evidence-run/shared.zip 41fd8f412a70444a8fc8fdb21fe26b5d488453a14e719b669c2db13b6b10ea83 evidence-run/fallback.zip | sha256sum -c -
+          python3 - <<'PY'
+          import io,json,pathlib,tarfile,zipfile
+          O=pathlib.Path('evidence-run')
+          z=zipfile.ZipFile(O/'shared.zip');f=zipfile.ZipFile(O/'fallback.zip')
+          assert z.testzip() is None and f.testzip() is None
+          assert json.loads(f.read('violations.json'))==[]
+          v=json.loads(z.read('violations.json'));assert len(v)==4
+          assert {r[1] for r in v}=={'perf/args-before-unfold','perf/church-numerals'}
+          t=tarfile.open(fileobj=io.BytesIO(z.read('candidate-source.tar.gz')))
+          for m in t.getmembers():
+              if m.isfile():pathlib.Path(m.name).write_bytes(t.extractfile(m).read())
+          PY
+          git add src arena.py
+          test "$(git rev-parse "$(git write-tree)":src)" = d5f93085102fa990cdc8dcb2272b9d5059cf0791
+          python3 .github/experiments/staged-refinement.py
+          git add src arena.py
+          git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
+          git diff --cached -- src arena.py > evidence-run/candidate.patch
+          tar -czf evidence-run/candidate-source.tar.gz src arena.py
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1 || { tail -120 evidence-run/rust-tests.log; exit 101; }
+          python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1 || { tail -120 evidence-run/build.log; exit 101; }
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
+      - name: Reconcile every protected proof and measure the exact costly pair
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections,hashlib,io,json,os,pathlib,subprocess,tarfile,time,zipfile
+          O=pathlib.Path('evidence-run');variant=os.environ['VARIANT']
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def arc(b):
+              z=zipfile.ZipFile(io.BytesIO(b));assert z.testzip() is None;return z
+          def openzip(n):return arc((O/(n+'.zip')).read_bytes())
+          def inputs(raw):
+              z=arc(raw)
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  return {m.name.split('/',1)[1].removesuffix('.ndjson'):t.extractfile(m).read() for m in t.getmembers() if m.isfile() and m.name.endswith('.ndjson')}
+          def save(n,v):(O/n).write_text(json.dumps(v,indent=2,sort_keys=True)+'\n')
+          def run(raw):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3','arena.py'],input=raw,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace'),round(time.monotonic()-start,6)
+              except subprocess.TimeoutExpired:return 124,'TIMEOUT',round(time.monotonic()-start,6)
+          receiver=openzip('receiver');cap=openzip('cap');scope=openzip('scope');failed=openzip('failed-composition');q=openzip('qualified');fallback=openzip('fallback')
+          f=openzip('frontier');rec=openzip('recursion');z=arc(f.read('parent.zip'));learn=openzip('learning')
+          proj=arc(z.read('projection.zip'));quot=arc(z.read('quotient.zip'));census=arc(proj.read('census.zip'));qual=arc(census.read('qualified.zip'))
+          pk=arc(qual.read('base.zip'));k=arc(pk.read('base.zip'));identity=arc(k.read('base.zip'));iota=arc(identity.read('base.zip'))
+          comp=arc(iota.read('composition.zip'));ordinary=arc(comp.read('base.zip'));old=arc(ordinary.read('prior-qualification.zip'))
+          latest=inputs(z.read('current-corpus.zip'))
+          cohorts={'latest':latest,'preview':inputs(census.read('corpus.zip')),'current':inputs(ordinary.read('test-tarball.zip')),'prior':inputs(old.read('tarball.zip'))}
+          violations=[];summaries={};pairs=[];seen=set();D=O/'paired-controls';D.mkdir()
+          def protect(raw,p,source):
+              h=digest(raw);assert h==p['sha256']
+              if h in seen:return
+              seen.add(h)
+              expected=p.get('official_expected',p.get('official',p.get('expected')))
+              if expected=='accept':expected=0
+              if expected=='reject':expected=1
+              assert expected in (0,1),p
+              prior=p['exit']
+              code,err,seconds=run(raw)
+              if code not in {expected,2} or (prior in (0,1) and code!=prior):
+                  violations.append(['paired-control',p['name'],source,expected,prior,code])
+              row={'name':p['name'],'source':source,'sha256':h,'official_expected':expected,'before':prior,'exit':code,'stderr':err,'seconds':seconds}
+              pairs.append(row);(D/(h+'.ndjson')).write_bytes(raw)
+          # Preserve prior decisive witnesses and the new independently checked
+          # controls of both successful isolated experiments.
+          for a,rows,prefix,source in (
+              (q,json.loads(receiver.read('protected-pairs.json')),'paired-controls/','prior'),
+              (receiver,json.loads(receiver.read('receiver-pairs.json')),'paired-controls/','receiver'),
+              (scope,json.loads(scope.read('receiver-pairs.json')),'paired-controls/','scope'),
+              (cap,json.loads(cap.read('receiver-pairs.json')),'paired-controls/','cap')):
+              for p in rows:
+                  name=p['name'];key=prefix+name+'.ndjson'
+                  if key not in a.namelist():key=prefix+name.replace('/','-')+'.ndjson'
+                  protect(a.read(key),p,source)
+          # Independently checked retained holdout pairs are not source rules.
+          for p in json.loads(learn.read('observations.json')):
+              if p.get('oracle') not in (0,1):continue
+              name=p['group'].replace('/','-')+'-'+p['case']
+              raw=learn.read('generated-pairs/'+name+'.ndjson')
+              protect(raw,{'name':name,'sha256':p['sha256'],'official_expected':p['oracle'],'exit':p['variants']['baseline']['exit']},'learning')
+          save('paired-controls.json',pairs)
+          # First run the exact costly negative and its matched positives,
+          # so a failure is visible before a full repeated cohort.
+          critical=[]
+          for name in ('perf/unfold-before-literal','perf/unfold-before-literal-bad','perf/unfold-before-literal-fallback'):
+              raw=latest[name];code,err,seconds=run(raw)
+              exp=1 if name.endswith('-bad') else 0
+              row={'name':name,'sha256':digest(raw),'expected':exp,'exit':code,'seconds':seconds,'stderr':err}
+              critical.append(row);print('CRITICAL',json.dumps(row),flush=True)
+              if code not in {exp,2} or (variant!='fallback' and exp==0 and code!=0):
+                  violations.append(['critical',name,exp,code])
+          save('critical.json',critical)
+          for cohort,ins in cohorts.items():
+              prior={p['name']:p for p in json.loads(receiver.read(cohort+'-rows.json'))}
+              bad={p['name']:p for p in json.loads(failed.read(cohort+'-rows.json'))}
+              safe={p['name']:p for p in json.loads(fallback.read(cohort+'-rows.json'))}
+              assert set(ins)==set(prior)==set(bad)==set(safe)
+              extra=[{p['name']:p for p in json.loads(a.read('latest-rows.json'))} for a in (cap,scope)] if cohort=='latest' else []
+              rows=[]
+              for name,raw in ins.items():
+                  p=prior[name];b=bad[name]
+                  assert digest(raw)==p['sha256']==b['sha256']==safe[name]['sha256'] and p['exit']==b['before']
+                  code,err,seconds=run(raw);exp=p['expected']
+                  protected=[p['exit'],safe[name]['exit']]
+                  if variant!='fallback':protected.append(b['exit'])
+                  for a in extra:
+                      assert a[name]['sha256']==p['sha256'];protected.append(a[name]['exit'])
+                  if code not in {'accept':{0,2},'reject':{1,2},'either':{0,1,2}}[exp] or any(v in (0,1) and v!=code for v in protected):
+                      violations.append([cohort,name,protected,code,exp])
+                  row={'name':name,'sha256':digest(raw),'expected':exp,'before':p['exit'],'failed_candidate':b['exit'],'exit':code,'seconds':seconds,'stderr':err}
+                  rows.append(row)
+                  with (O/(cohort+'-rows.jsonl')).open('a') as h:h.write(json.dumps(row)+'\n')
+              s={'count':len(rows),'counts':dict(collections.Counter(x['exit'] for x in rows)),'changes':[{k:x[k] for k in ('name','before','exit','expected')} for x in rows if x['before']!=x['exit']]}
+              summaries[cohort]=s;save(cohort+'-rows.json',rows);print('COHORT',cohort,json.dumps(s),flush=True)
+          save('summary.json',summaries)
+          ctr=[];seen=set();prior={p['sha256']:p for p in json.loads(receiver.read('controls.json'))}
+          def check_control(raw):
+              h=digest(raw)
+              if h not in prior or h in seen:return
+              seen.add(h);p=prior[h];code,err,_=run(raw)
+              if code not in p['allowed'] or (p['exit'] in (0,1) and code!=p['exit']):violations.append(['control',p['name'],p['exit'],code])
+              ctr.append({**p,'before':p['exit'],'exit':code,'stderr':err})
+          for a,prefix in ((proj,'controls/'),(quot,'controls/'),(f,'new-controls/'),(rec,'new-controls/')):
+              for p in json.loads(a.read('controls.json')):
+                  key=prefix+p['name']+'.ndjson'
+                  if key in a.namelist():check_control(a.read(key))
+          check_control(arc(z.read('quotient-falsifier.zip')).read('controls/equivalent-max-order.ndjson'))
+          assert seen==set(prior)
+          save('controls.json',ctr);save('violations.json',violations)
+          print('WORK_VIOLATIONS',json.dumps(violations),flush=True)
+          assert not violations,violations
+          assert summaries['latest']['counts']=={0:159,1:86,2:126},summaries['latest']
+          print('STAGED_REFINEMENT_QUALIFIED',variant,flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-refinement
+          path: |
+            evidence-run/*.json
+            evidence-run/*.jsonl
+            evidence-run/*.log
+            evidence-run/*.txt
+            evidence-run/*.patch
+            evidence-run/*.sha256
+            evidence-run/candidate-source.tar.gz
+            evidence-run/paired-controls/
+          retention-days: 60
