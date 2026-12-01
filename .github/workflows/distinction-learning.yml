@@ -1,0 +1,84 @@
+name: Distinction learning - frozen route census and prospective paired hypothesis test
+on:
+  push:
+    branches: [test/distinction-learning-20261201]
+    paths: ['.github/workflows/distinction-learning.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  learn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Freeze exact qualification and unmodified runtime
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=e19b42c816254d79f1d11e78a5cd31dc8e75384f
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = eb1866e586c104025db77db4b34a53072efc3779
+          python3 scripts/verify_source_import.py
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15437290546/zip > evidence-run/qualification.zip
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15389818753/zip > evidence-run/corpus.zip
+          printf '%s  %s\n' 58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75 evidence-run/qualification.zip f850345d438ebcf04d81896629b60776ce03af5085b245b056eda2d6a2b6c402 evidence-run/corpus.zip | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,zipfile,json
+          o=pathlib.Path('evidence-run');z=zipfile.ZipFile(o/'qualification.zip')
+          assert z.testzip() is None and json.loads(z.read('violations.json'))==[]
+          assert z.read('candidate-src-tree.txt').strip()==b'39c38992913161281c7c06cae8e18be6f9bfc708'
+          assert json.loads(z.read('summary.json'))['latest']['counts']=={'0':145,'1':84,'2':142}
+          (o/'qualified-source.tar.gz').write_bytes(z.read('candidate-source.tar.gz'))
+          PY
+          git rev-parse HEAD > evidence-run/harness.txt
+      - name: Build baseline, logging-only route probe and isolated counterfactuals
+        run: |
+          set -euo pipefail
+          for variant in baseline diagnostic withdrawn presence; do
+            tar -xzf evidence-run/qualified-source.tar.gz -C .
+            git add src
+            test "$(git rev-parse "$(git write-tree)":src)" = 39c38992913161281c7c06cae8e18be6f9bfc708
+            if [ "$variant" != baseline ]; then python3 .github/experiments/distinction-learning.py "$variant"; fi
+            git diff -- src > "evidence-run/$variant.patch"
+            cargo build --locked --release --features diagnostics > "evidence-run/$variant-build.log" 2>&1 || { tail -100 "evidence-run/$variant-build.log"; exit 101; }
+            D="evidence-run/variants/$variant"
+            mkdir -p "$D/target/release"
+            cp arena.py arena-flags.json "$D/"
+            cp target/release/metatron-kernel "$D/target/release/"
+            sha256sum "$D/target/release/metatron-kernel" "$D/arena.py" "$D/arena-flags.json" >> evidence-run/binaries.sha256
+          done
+          tar -xzf evidence-run/qualified-source.tar.gz -C .
+          git add src
+          test "$(git rev-parse "$(git write-tree)":src)" = 39c38992913161281c7c06cae8e18be6f9bfc708
+      - name: Install exact independent receiver
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4-pr-releases:pr-release-16595-a8ad4db
+          "$HOME/.elan/bin/elan" run leanprover/lean4-pr-releases:pr-release-16595-a8ad4db lean --version > evidence-run/oracle-version.txt
+      - name: Replay exact routes and select among frozen hypotheses on training pairs
+        run: python3 .github/experiments/distinction-learning.py replay --evidence evidence-run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: distinction-learning-evidence
+          path: |
+            evidence-run/*.json
+            evidence-run/*.log
+            evidence-run/*.txt
+            evidence-run/*.patch
+            evidence-run/*.sha256
+            evidence-run/generated-pairs/
+          retention-days: 60
