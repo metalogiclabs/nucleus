@@ -1,0 +1,182 @@
+name: Demand scope and exact identity - causal ablations
+on:
+  push:
+    branches: [test/renovation-demand-scope-identity-20261201]
+    paths: ['.github/workflows/demand-scope-identity.yml', '.github/experiments/demand-scope-identity.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [scope, cap, identity, combined]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Authenticate exact release and frozen qualification
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run
+          P=46e5c0bf70776128c1f6a0cfb3302887e15a239c
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence scripts tests tests_py
+          test "$(git rev-parse HEAD:src)" = 39c38992913161281c7c06cae8e18be6f9bfc708
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > evidence-run/harness.txt
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15439683549/zip > evidence-run/receiver.zip
+          printf '%s  %s\n' 79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7 evidence-run/receiver.zip | sha256sum -c -
+          python3 -c 'import zipfile;z=zipfile.ZipFile("evidence-run/receiver.zip");assert z.testzip() is None;open("evidence-run/receiver-source.tar.gz","wb").write(z.read("candidate-source.tar.gz"))'
+          tar -xzf evidence-run/receiver-source.tar.gz -C .
+          git add src
+          test "$(git rev-parse "$(git write-tree)":src)" = b67019ad21996e7dadd53268d4ed967daefbbe88
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15437290546/zip > evidence-run/qualified.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15436208630/zip > evidence-run/learning.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15430357023/zip > evidence-run/frontier.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15429902618/zip > evidence-run/recursion.zip
+          printf '%s  %s\n' 58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75 evidence-run/qualified.zip 0feab091cfca9c810aea88dd46b16fcfb7538aa8e37ad1fefe890567b12edec9 evidence-run/learning.zip d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06 evidence-run/frontier.zip 5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c evidence-run/recursion.zip | sha256sum -c -
+      - name: Build predeclared ablation and protected regressions
+        run: |
+          set -euo pipefail
+          python3 .github/experiments/demand-scope-identity.py "$VARIANT"
+          git add src arena.py
+          git rev-parse "$(git write-tree):src" > evidence-run/candidate-src-tree.txt
+          git diff --cached -- src arena.py > evidence-run/candidate.patch
+          tar -czf evidence-run/candidate-source.tar.gz src arena.py
+          python3 scripts/test.py > evidence-run/rust-tests.log 2>&1 || { tail -120 evidence-run/rust-tests.log; exit 101; }
+          python3 -m unittest discover -s tests_py > evidence-run/python-tests.log 2>&1
+          cargo build --locked --release --features diagnostics > evidence-run/build.log 2>&1 || { tail -120 evidence-run/build.log; exit 101; }
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/binaries.sha256
+      - name: Install pinned independent checker for semantic pair tests
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4-pr-releases:pr-release-16595-a8ad4db
+          "$HOME/.elan/bin/elan" run leanprover/lean4-pr-releases:pr-release-16595-a8ad4db lean --version > evidence-run/oracle-version.txt
+      - name: Replay causal pairs, exact corpus, and protected controls
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections,hashlib,io,json,os,pathlib,subprocess,tarfile,time,zipfile
+          O=pathlib.Path('evidence-run');variant=os.environ['VARIANT']
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def arc(b):
+              z=zipfile.ZipFile(io.BytesIO(b));assert z.testzip() is None;return z
+          def openzip(n):return arc((O/(n+'.zip')).read_bytes())
+          def inputs(raw):
+              z=arc(raw)
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  return {m.name.split('/',1)[1].removesuffix('.ndjson'):t.extractfile(m).read() for m in t.getmembers() if m.isfile() and m.name.endswith('.ndjson')}
+          def save(n,v):(O/n).write_text(json.dumps(v,indent=2,sort_keys=True)+'\n')
+          def run(raw,timeout=120):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3','arena.py'],input=raw,capture_output=True,timeout=timeout)
+                  return p.returncode,p.stderr.decode(errors='replace'),round(time.monotonic()-start,6)
+              except subprocess.TimeoutExpired:return 124,'TIMEOUT',round(time.monotonic()-start,6)
+          q=openzip('qualified');receiver=openzip('receiver');l=openzip('learning');f=openzip('frontier');r=openzip('recursion');z=arc(f.read('parent.zip'))
+          assert q.read('violations.json').strip()==b'[]'
+          proj=arc(z.read('projection.zip'));quot=arc(z.read('quotient.zip'));census=arc(proj.read('census.zip'));qual=arc(census.read('qualified.zip'))
+          pk=arc(qual.read('base.zip'));k=arc(pk.read('base.zip'));identity=arc(k.read('base.zip'));iota=arc(identity.read('base.zip'))
+          comp=arc(iota.read('composition.zip'));ordinary=arc(comp.read('base.zip'));old=arc(ordinary.read('prior-qualification.zip'))
+          latest=inputs(z.read('current-corpus.zip'))
+          before={x['name']:x for x in json.loads(receiver.read('latest-rows.json'))};assert len(latest)==371 and set(before)==set(latest)
+          for n,raw in latest.items():assert digest(raw)==before[n]['sha256']
+          violations=[];pairs=[];d=O/'paired-controls';d.mkdir()
+          targets=['bugs/loose-bvar-value','other/inductive-undeclared-universe','perf/let-ladder','perf/shift-cascade','perf/proj-app-lazy-delta','perf/proj-applied-struct','perf/proj-applied-struct-bad','perf/proj-applied-struct-arg-bad','renovation/093_pPairMajorEta','renovation/094_nEPairMajorEta','renovation/086_projMaybeProp','renovation/087_projMaybePropPast','tutorial/083_And.right']
+          for name in targets:
+              raw=latest[name];p=d/(name.replace('/','-')+'.ndjson');p.write_bytes(raw)
+              oracle=subprocess.run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db','leanchecker','--from-export',str(p)],capture_output=True,timeout=120)
+              code,err,secs=run(raw)
+              exp=0 if before[name]['expected']=='accept' else 1
+              if oracle.returncode!=exp or code not in (exp,2) or (before[name]['exit'] in (0,1) and code!=before[name]['exit']):violations.append(['pair',name,exp,code,oracle.returncode])
+              row={'name':name,'sha256':digest(raw),'expected':exp,'before':before[name]['exit'],'exit':code,'official':oracle.returncode,'official_stdout':oracle.stdout.decode(errors='replace'),'stderr':err}
+              pairs.append(row);print('RECEIVER_PAIR',json.dumps(row),flush=True)
+          # A real source declaration uses the bad binder; the same node
+          # left unused must not create rejection authority.
+          raw=latest['tutorial/101_aNatLit']
+          rs=[json.loads(line) for line in raw.splitlines()]
+          assert 'def' in rs[-1] or 'thm' in rs[-1]
+          n=1+max(r['ie'] for r in rs if 'ie' in r)
+          rs.insert(-1,{'ie':n,'bvar':100})
+          for kind,expected in [('unused-loose-bvar',0),('used-loose-bvar',1)]:
+              if expected:
+                  k=next(iter(rs[-1]));rs[-1][k]['value']=n
+              b=('\n'.join(json.dumps(r,separators=(',',':')) for r in rs)+'\n').encode()
+              p=d/(kind+'.ndjson');p.write_bytes(b)
+              oracle=subprocess.run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db','leanchecker','--from-export',str(p)],capture_output=True,timeout=120)
+              code,err,_=run(b)
+              row={'name':kind,'sha256':digest(b),'expected':expected,'exit':code,'official':oracle.returncode,'official_stdout':oracle.stdout.decode(errors='replace'),'stderr':err}
+              pairs.append(row);print('RECEIVER_PAIR',json.dumps(row),flush=True)
+              if oracle.returncode!=expected or code not in (expected,2):violations.append(['scope-pair',kind,expected,code,oracle.returncode])
+          save('receiver-pairs.json',pairs)
+          cohorts={'latest':latest}
+          if variant=='combined':
+              cohorts.update(preview=inputs(census.read('corpus.zip')),current=inputs(ordinary.read('test-tarball.zip')),prior=inputs(old.read('tarball.zip')))
+          summaries={}
+          for cohort,ins in cohorts.items():
+              prior={x['name']:x for x in json.loads(receiver.read(cohort+'-rows.json'))};assert set(ins)==set(prior)
+              rows=[]
+              for n,raw in ins.items():
+                  p=prior[n];assert digest(raw)==p['sha256']
+                  code,err,secs=run(raw);exp=p['expected'];b=p['exit']
+                  if code not in {'accept':{0,2},'reject':{1,2},'either':{0,1,2}}[exp] or (b in (0,1) and code!=b):violations.append([cohort,n,b,code,exp])
+                  row={'name':n,'sha256':digest(raw),'expected':exp,'before':b,'exit':code,'stderr':err,'seconds':secs}
+                  rows.append(row)
+                  with (O/(cohort+'-rows.jsonl')).open('a') as h:h.write(json.dumps(row)+'\n')
+              summary={'count':len(rows),'counts':dict(collections.Counter(x['exit'] for x in rows)),'changes':[{k:x[k] for k in ('name','before','exit','expected','stderr')} for x in rows if x['before']!=x['exit']]}
+              summaries[cohort]=summary;save(cohort+'-rows.json',rows);print('COHORT',cohort,json.dumps(summary),flush=True)
+          save('summary.json',summaries)
+          protected=[]
+          for p in json.loads(receiver.read('protected-pairs.json')):
+              raw=q.read('paired-controls/'+p['name']+'.ndjson');assert digest(raw)==p['sha256']
+              code,err,_=run(raw)
+              allowed={p['exit']} if p['exit'] in (0,1) else {p.get('official_expected',0 if p.get('expected')=='accept' else 1),2}
+              if code not in allowed:violations.append(['protected-pair',p['name'],p['exit'],code])
+              protected.append({**p,'before':p['exit'],'exit':code,'stderr':err})
+          save('protected-pairs.json',protected)
+          ctr=[];seen=set();prior={p['sha256']:p for p in json.loads(receiver.read('controls.json'))}
+          def check_control(raw):
+              h=digest(raw)
+              if h not in prior or h in seen:return
+              seen.add(h);p=prior[h];code,err,_=run(raw)
+              if code not in p['allowed'] or (p['exit'] in (0,1) and code!=p['exit']):violations.append(['control',p['name'],p['exit'],code])
+              ctr.append({**p,'before':p['exit'],'exit':code,'stderr':err})
+          for a,prefix in ((proj,'controls/'),(quot,'controls/'),(f,'new-controls/'),(r,'new-controls/')):
+              for p in json.loads(a.read('controls.json')):
+                  name=prefix+p['name']+'.ndjson'
+                  if name in a.namelist():check_control(a.read(name))
+          check_control(arc(z.read('quotient-falsifier.zip')).read('controls/equivalent-max-order.ndjson'))
+          assert seen==set(prior)
+          save('controls.json',ctr);save('violations.json',violations)
+          print('RECEIVER_VIOLATIONS',json.dumps(violations),flush=True)
+          assert not violations,violations
+          print('DEMAND_SCOPE_IDENTITY_QUALIFIED',variant,flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demand-scope-identity-${{ matrix.variant }}
+          path: |
+            evidence-run/*.json
+            evidence-run/*.jsonl
+            evidence-run/*.log
+            evidence-run/*.txt
+            evidence-run/*.patch
+            evidence-run/*.sha256
+            evidence-run/candidate-source.tar.gz
+            evidence-run/paired-controls/
+          retention-days: 60
