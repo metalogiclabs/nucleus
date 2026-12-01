@@ -1,0 +1,239 @@
+name: Scoped unit-like Pi refusal census and corrected native controls
+on:
+  push:
+    branches: [test/renovation-scoped-unitlike-pi-e1caffe]
+    paths: ['.github/workflows/renovation-scoped-unitlike-pi-refusal.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Recover exact compiled candidate instead of repeating the previous build
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run/fixtures
+          git rev-parse HEAD > evidence-run/harness.txt
+          P=7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea
+          git merge-base --is-ancestor 398e404f6f41fefd9cc05cd617c735c606c11844 HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json scripts tests tests_py
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15485944844/zip > evidence-run/parent.zip
+          printf '%s  %s\n' 897ea16d555e749e69bae56a708ff345236f295161560967c57217ab10fc7afc evidence-run/parent.zip | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib,pathlib,zipfile
+          o=pathlib.Path('evidence-run')
+          with zipfile.ZipFile(o/'parent.zip') as z:
+              assert z.testzip() is None
+              for name in ('candidate-source.tar.gz','baseline','candidate','arena-tests.zip','differential.zip','rust-tests.log','python-tests.log'):
+                  (o/name).write_bytes(z.read(name))
+              for name in z.namelist():
+                  if name.startswith('fixtures/') and name.endswith('.ndjson'):
+                      (o/name).write_bytes(z.read(name))
+          for name,sha in [
+              ('baseline','2d8671bb51143b80dab45bb7717be5930eb60d1215521207cba44f94280408eb'),
+              ('candidate','1700984aa0bd303461b4817b69d81cc39f4ee8822883d8eb7d8072a334889e96'),
+              ('arena-tests.zip','fffd0b3a2be3cf00e3bca16a644cf4330f74c2d9dc7eccef87949d8213b67e4a'),
+              ('differential.zip','01dc1ac95ab2eefca4bc797a1d9b7adad03a13e6b51e29770e4c07150bf5b0f3'),
+          ]:
+              p=o/name
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==sha,name
+              if name in ('baseline','candidate'):p.chmod(0o755)
+          PY
+          tar -xzf evidence-run/candidate-source.tar.gz
+          git add src
+          test "$(git rev-parse "$(git write-tree):src")" = d859fc39ce019cc46277e73c71dddfd33cee759f
+          printf '%s  %s\n' 25206f72cb434493f0d924836d22f5f9fdcc24405a1ca50c09101eeff4a8ff41 arena.py ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c arena-flags.json | sha256sum -c -
+      - name: Instrument scoped Pi premises without modifying authority or resource accounting
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/typecheck.rs')
+          s=p.read_text()
+          start=s.index('    pub(crate) fn scoped_unit_pi_pair(')
+          end=s.index('    pub(crate) fn unit_like_type_key(',start)
+          q=s[start:end]
+          def replace(a,b):
+              global q
+              assert q.count(a)==1,a
+              q=q.replace(a,b)
+          replace('    )->bool {','''    )->bool {
+                  fn trace(reason:&str){
+                      #[cfg(feature="diagnostics")]
+                      if std::env::var_os("NUCLEUS_TRACE_SCOPED_UNITLIKE_PI").is_some() {
+                          use std::sync::atomic::{AtomicUsize,Ordering};
+                          static N:AtomicUsize=AtomicUsize::new(0);
+                          if N.fetch_add(1,Ordering::Relaxed)<512 {
+                              eprintln!("NUCLEUS_SCOPED_PI_DIAG:{reason}");
+                          }
+                      }
+                  }''')
+          replace('                      let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};',
+                  '                      let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};') if False else None
+          replace('''                let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};''',
+                  '''                let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};''')
+          replace('''                    EnvBinding::Free(free)=>{
+                          let TypeValue::Term(ty)=checker.checked_type_of_bound_source(
+                              &cursor.env,*index,context,
+                          )? else{return None};'''.replace('\n                          ','\n                        ').replace('\n                              ','\n                            '),
+                  '''                    EnvBinding::Free(free)=>{
+                          trace(&format!("local free={free:?} frame={} index={index} ctx={}",cursor.env.id(),context.len()));
+                          let TypeValue::Term(ty)=checker.checked_type_of_bound_source(
+                              &cursor.env,*index,context,
+                          ).or_else(||{trace("missing-binding-lineage");None})? else{trace("binding-type-not-term");return None};'''.replace('\n                          ','\n                        ').replace('\n                              ','\n                            '))
+          replace('''                            return None;
+                          }
+                          return Some(ty);'''.replace('\n                          ','\n                        ').replace('\n                            ','\n                            '),
+                  '''                            trace("binding-current-context-type-identity-failed");return None;
+                          }
+                          trace(&format!("bound-type-ok free={free:?} ty={ty:?}"));return Some(ty);'''.replace('\n                          ','\n                        ').replace('\n                            ','\n                            '))
+          replace('let a=local_type(self,left,context,&mut fuel)?;',
+                  'let a=local_type(self,left,context,&mut fuel).or_else(||{trace(&format!("left-local-unavailable source={left:?}"));None})?;')
+          replace('let b=local_type(self,right,context,&mut fuel)?;',
+                  'let b=local_type(self,right,context,&mut fuel).or_else(||{trace(&format!("right-local-unavailable source={right:?}"));None})?;')
+          replace('if a!=b && !self.exact_source_capture_identity(&a,&b,&mut fuel){return None;}',
+                  'if a!=b && !self.exact_source_capture_identity(&a,&b,&mut fuel){trace(&format!("whole-type-identity-failed a={a:?} b={b:?}"));return None;} trace("whole-type-identity-proven");')
+          replace('match exposed.proven_value()? {','match exposed.proven_value().or_else(||{trace("type-exposure-unknown");None})? {')
+          replace('''if !crate::convert::source_opening_avoids_capture(self,body,fresh,&mut fuel){
+                                  return None;'''.replace('\n                                  ','\n                            '),
+                  '''if !crate::convert::source_opening_avoids_capture(self,body,fresh,&mut fuel){
+                                  trace("fresh-opening-unavailable");return None;'''.replace('\n                                  ','\n                            '))
+          replace('self.unit_like_type_key(&TypeValue::Term(ty),fuel.min(256))?;',
+                  'self.unit_like_type_key(&TypeValue::Term(ty),fuel.min(256)).or_else(||{trace("terminal-unit-like-leaf-unavailable");None})?;')
+          p.write_text(s[:start]+q+s[end:])
+          PY
+          git diff --check
+          git diff --exit-code -- . ':!src/typecheck.rs' ':!evidence-run'
+          git diff -- src > evidence-run/instrumentation.patch
+          cargo build --locked --release --features diagnostics > evidence-run/diagnostic-build.log 2>&1 || { cat evidence-run/diagnostic-build.log; exit 1; }
+          cp target/release/metatron-kernel evidence-run/diagnostic
+          sha256sum evidence-run/baseline evidence-run/candidate evidence-run/diagnostic > evidence-run/diagnostic-binaries.sha256
+      - name: Generate matching semantic controls natively
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          command -v lake
+          command -v elan
+          for pin in a8ad4db e1caffe; do
+            tc="leanprover/lean4-pr-releases:pr-release-16595-$pin"
+            "$HOME/.elan/bin/elan" toolchain install "$tc"
+            "$HOME/.elan/bin/elan" run "$tc" lean --version | tee "evidence-run/oracle-$pin.txt"
+            grep -q "$pin" "evidence-run/oracle-$pin.txt"
+          done
+          O="$PWD/evidence-run"
+          A="$RUNNER_TEMP/arena-source"
+          git init "$A"
+          git -C "$A" remote add origin https://github.com/leanprover/lean-kernel-arena-beta.git
+          git -C "$A" fetch --depth=1 origin 679723328b8118fb02e9d41b5c86a63ceaeb0359
+          git -C "$A" checkout --detach FETCH_HEAD
+          test "$(git -C "$A" rev-parse HEAD)" = 679723328b8118fb02e9d41b5c86a63ceaeb0359
+          cat > "$O/Controls.lean" <<'LEAN'
+          import Renovation.Meta
+          set_option linter.unusedVariables false
+
+          -- These are intended future-kernel positives. Their proofs
+          -- use the real Eq.refl at one local, not a supplied axiom.
+          ahead_good_thm curriedUnitPi : ∀ (α β : Type) (p q : α → β → Unit), p = q :=
+            fun α β p q => unchecked (Eq.refl q)
+
+          ahead_good_thm dependentUnitPi : ∀ (α : Type) (β : α → Type) (p q : (x : α) → β x → Unit), p = q :=
+            fun α β p q => unchecked (Eq.refl q)
+
+          bad_thm differentDomainPi : ∀ (α β : Type) (p : α → Unit) (q : β → Unit), p = p :=
+            fun α β p q => unchecked (Eq.refl q)
+
+          bad_thm concreteDomainPi : ∀ (p : Unit → Unit) (q : Bool → Unit), p = p :=
+            fun p q => unchecked (Eq.refl q)
+
+          bad_thm innerDomainPi : ∀ (α β γ : Type) (p : α → β → Unit) (q : α → γ → Unit), p = p :=
+            fun α β γ p q => unchecked (Eq.refl q)
+
+          good_inductive { hasLargeElim := true } in
+          inductive NoEtaLeaf : Type where
+            | mk
+
+          bad_thm noEtaLeafPi : ∀ (α : Type) (p q : α → NoEtaLeaf), p = q :=
+            fun α p q => unchecked (Eq.refl q)
+
+          good_thm reflexiveNoEtaPi : ∀ (α : Type) (p : α → NoEtaLeaf), p = p :=
+            fun α p => Eq.refl p
+          LEAN
+          for pin in a8ad4db e1caffe; do
+            D="$RUNNER_TEMP/renovation-$pin"
+            mkdir -p "$D" "$O/generated-$pin"
+            cp -a "$A/renovation/." "$D/"
+            cp "$O/Controls.lean" "$D/Controls.lean"
+            printf '%s\n' "leanprover/lean4-pr-releases:pr-release-16595-$pin" > "$D/lean-toolchain"
+            (cd "$D"; lake build +Renovation.Meta; OUT="$O/generated-$pin" lake env lean Controls.lean) > "$O/generate-$pin.log" 2>&1 || { cat "$O/generate-$pin.log"; exit 1; }
+          done
+      - name: Record exact old/new oracle and binary verdicts, preserving negative result
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,shutil,subprocess,sys
+          o=pathlib.Path('evidence-run').resolve()
+          flags=json.loads(pathlib.Path('arena-flags.json').read_text())
+          for mode,binary in [('baseline','baseline'),('off','candidate'),('on','candidate'),('diagnostic','diagnostic')]:
+              root=o/('launch-'+mode)
+              (root/'target/release').mkdir(parents=True)
+              shutil.copy('arena.py',root/'arena.py')
+              shutil.copy(o/binary,root/'target/release/metatron-kernel')
+              f=flags.copy()
+              if mode in ('on','diagnostic'):f['NUCLEUS_EXPERIMENTAL_SCOPED_UNITLIKE_PI']='1'
+              if mode=='diagnostic':f['NUCLEUS_TRACE_SCOPED_UNITLIKE_PI']='1'
+              (root/'arena-flags.json').write_text(json.dumps(f))
+          for pin in ('a8ad4db','e1caffe'):
+              files=list((o/('generated-'+pin)).rglob('*.ndjson'))
+              assert len(files)==8,files
+              for f in files:
+                  raw=f.read_bytes()
+                  meta=json.loads(raw.splitlines()[0])['meta']
+                  assert meta['lean']['githash'].startswith(pin) and meta['format']['version']=='3.2.0'
+                  (o/'fixtures'/(pin+'-control-'+f.name)).write_bytes(raw)
+          def run(cmd,raw=None):
+              p=subprocess.run(cmd,input=raw,capture_output=True,timeout=120)
+              return {'exit':p.returncode,'stdout':p.stdout.decode(errors='replace'),'stderr':p.stderr.decode(errors='replace')}
+          rows=[];violations=[]
+          for f in sorted((o/'fixtures').glob('*.ndjson')):
+              raw=f.read_bytes()
+              r={'name':f.name,'sha256':hashlib.sha256(raw).hexdigest(),'metadata':json.loads(raw.splitlines()[0])['meta']}
+              for pin in ('a8ad4db','e1caffe'):
+                  r[pin]=run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-'+pin,'leanchecker','--from-export',str(f)])
+              for mode in ('baseline','off','on','diagnostic'):
+                  r[mode]=run([sys.executable,str(o/('launch-'+mode)/'arena.py')],raw)
+              rows.append(r)
+              (o/'controls.json').write_text(json.dumps(rows,indent=2,sort_keys=True)+'\n')
+              e={mode:r[mode]['exit'] for mode in ('baseline','off','on','diagnostic','a8ad4db','e1caffe')}
+              print('CONTROL',r['name'],json.dumps(e),flush=True)
+              if e['baseline']!=e['off'] or e['on']!=e['diagnostic'] or e['on'] not in (e['e1caffe'],2) or (e['baseline']!=2 and e['on']!=e['baseline']):
+                  violations.append((r['name'],e))
+              if r['name'].startswith('published-119'):
+                  for line in r['diagnostic']['stderr'].splitlines():
+                      if 'NUCLEUS_SCOPED_PI_DIAG:' in line:print(line,flush=True)
+          assert len(rows)==26
+          (o/'violations.json').write_text(json.dumps(violations,indent=2)+'\n')
+          assert not violations,violations
+          print('DIAGNOSTIC_ONLY_COMPLETE_NO_PROMOTION',flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-scoped-unitlike-pi-refusal
+          path: |
+            evidence-run/
+            !evidence-run/launch-*/target
+          retention-days: 60
