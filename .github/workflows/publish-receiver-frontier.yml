@@ -1,0 +1,142 @@
+name: Publish exact qualified receiver frontier
+on:
+  push:
+    branches: [test/renovation-receiver-frontier-20261201]
+    paths: ['.github/workflows/publish-receiver-frontier.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PARENT: 46e5c0bf70776128c1f6a0cfb3302887e15a239c
+      RELEASE: research/renovation-receiver-qualified-20261201
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Verify successful qualification and restore exact source
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/receiver-publish"
+          mkdir -p "$D"
+          gh api repos/metalogiclabs/nucleus/actions/runs/46549220149 > "$D/run.json"
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15439683549/zip > "$D/qualified.zip"
+          printf '%s  %s\n' 79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7 "$D/qualified.zip" | sha256sum -c -
+          python3 - "$D" <<'PY'
+          import json,pathlib,sys,zipfile
+          d=pathlib.Path(sys.argv[1]);r=json.loads((d/'run.json').read_text())
+          assert r['head_sha']=='a85b3479f0080c158a77d14d5bf2e9b163aeb8d3' and r['conclusion']=='success'
+          z=zipfile.ZipFile(d/'qualified.zip');assert z.testzip() is None and json.loads(z.read('violations.json'))==[]
+          assert z.read('candidate-src-tree.txt').strip()==b'b67019ad21996e7dadd53268d4ed967daefbbe88'
+          s=json.loads(z.read('summary.json'));assert s['latest']['counts']=={'0':150,'1':84,'2':137}
+          assert sum(v['count'] for v in s.values())==1439
+          assert len(json.loads(z.read('controls.json')))==41 and len(json.loads(z.read('protected-pairs.json')))==39
+          p={r['name']:r for r in json.loads(z.read('receiver-pairs.json'))}
+          assert len(p)==8
+          assert p['renovation/093_pPairMajorEta']['exit']==p['renovation/093_pPairMajorEta']['official']==0
+          assert p['renovation/094_nEPairMajorEta']['exit']==2 and p['renovation/094_nEPairMajorEta']['official']==1
+          (d/'candidate-source.tar.gz').write_bytes(z.read('candidate-source.tar.gz'))
+          PY
+          git checkout --detach "$PARENT"
+          test "$(git rev-parse HEAD:src)" = 39c38992913161281c7c06cae8e18be6f9bfc708
+          python3 scripts/verify_source_import.py
+          tar -xzf "$D/candidate-source.tar.gz" -C .
+          git add src
+          test "$(git rev-parse "$(git write-tree)":src)" = b67019ad21996e7dadd53268d4ed967daefbbe88
+          test "$(git diff --cached --name-only | sort | tr '\n' ' ')" = 'src/convert.rs src/renovation.rs src/renovation/nullary/parametric.rs src/typecheck.rs '
+      - name: Bind runtime lineage and exact paired inputs
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/receiver-publish" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          d=pathlib.Path(sys.argv[1]);parent=pathlib.Path('evidence/renovation-projection-witness-qualification-20261201.json')
+          prev=json.loads(parent.read_text());runtime=prev['runtime_files']
+          changed={'src/convert.rs','src/renovation.rs','src/renovation/nullary/parametric.rs','src/typecheck.rs'}
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          files={}
+          for n,old in runtime.items():
+              raw=pathlib.Path(n).read_bytes();entry=dict(old);entry['sha256']=sha(raw)
+              for k in ('git_blob','git_blob_sha'):
+                  if k in entry:entry[k]=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+              files[n]=entry
+          assert {n for n in files if files[n]['sha256']!=runtime[n]['sha256']}==changed
+          z=zipfile.ZipFile(d/'qualified.zip')
+          manifest=dict(prev)
+          for k in ('corpus_summary','controls','paired_controls','qualification_run','qualification_artifact','qualification_artifact_sha256','candidate_src_tree','parent_manifest_sha256','changed_runtime_files','runtime_files'):
+              manifest.pop(k,None)
+          manifest.update(status='WARRANTED_BOUNDED',qualification_run=46549220149,qualification_artifact=15439683549,
+                          qualification_artifact_sha256='79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7',
+                          candidate_src_tree='b67019ad21996e7dadd53268d4ed967daefbbe88',parent_manifest_sha256=sha(parent.read_bytes()),
+                          changed_runtime_files=sorted(changed),runtime_files=files,
+                          corpus_summary=json.loads(z.read('summary.json')),controls=json.loads(z.read('controls.json')),
+                          paired_controls=json.loads(z.read('protected-pairs.json')),receiver_pairs=json.loads(z.read('receiver-pairs.json')))
+          out=pathlib.Path('evidence/renovation-receiver-qualification-20261201.json')
+          out.write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
+          p=pathlib.Path('scripts/verify_source_import.py');s=p.read_text();marker='    expected = manifest["runtime_files"]'
+          assert s.count(marker)==1
+          block=[
+              '    receiver_path = root / "evidence/renovation-receiver-qualification-20261201.json"',
+              '    if receiver_path.exists():',
+              '        previous = manifest',
+              '        if not projection_witness_path.exists():',
+              '            print("Missing parent projection witness qualification", file=sys.stderr)',
+              '            return 1',
+              '        manifest = json.loads(receiver_path.read_text())',
+              '        changed = {"src/convert.rs", "src/renovation.rs", "src/renovation/nullary/parametric.rs", "src/typecheck.rs"}',
+              '        if (manifest.get("status") != "WARRANTED_BOUNDED"',
+              '                or manifest.get("parent_manifest_sha256") != hashlib.sha256(projection_witness_path.read_bytes()).hexdigest()',
+              '                or set(manifest["runtime_files"]) != set(previous["runtime_files"])',
+              '                or set(manifest["changed_runtime_files"]) != changed',
+              '                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):',
+              '            print("Invalid receiver frontier qualification lineage", file=sys.stderr)',
+              '            return 1',
+          ]
+          p.write_text(s.replace(marker,'\n'.join(block)+'\n'+marker))
+          dest=pathlib.Path('tests/fixtures/native32-receiver-frontier');dest.mkdir(parents=True,exist_ok=True)
+          for r in manifest['receiver_pairs']:
+              name=r['name'].replace('/','-')+'.ndjson'
+              raw=z.read('paired-controls/'+name);assert sha(raw)==r['sha256']
+              (dest/name).write_bytes(raw)
+          PY
+          python3 scripts/verify_source_import.py
+          git add scripts/verify_source_import.py evidence/renovation-receiver-qualification-20261201.json tests
+          git diff --cached --check
+      - name: Rebuild and replay the paired controls
+        run: |
+          set -euo pipefail
+          python3 scripts/test.py
+          python3 -m unittest discover -s tests_py
+          cargo build --locked --release --features diagnostics
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          d=pathlib.Path('tests/fixtures/native32-receiver-frontier')
+          m=json.loads(pathlib.Path('evidence/renovation-receiver-qualification-20261201.json').read_text())
+          for r in m['receiver_pairs']:
+              raw=(d/(r['name'].replace('/','-')+'.ndjson')).read_bytes()
+              assert hashlib.sha256(raw).hexdigest()==r['sha256']
+              p=subprocess.run(['python3','arena.py'],input=raw,capture_output=True,timeout=120)
+              assert p.returncode==r['exit'],(r['name'],p.returncode,r['exit'],p.stderr)
+              print('PERSISTED_PAIR',r['name'],p.returncode)
+          PY
+      - name: Publish exact verified source without overwriting refs
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Qualify profile-owned projections and typed eta-major reconstruction"
+          test "$(git rev-parse HEAD:src)" = b67019ad21996e7dadd53268d4ed967daefbbe88
+          test "$(git rev-parse HEAD^)" = "$PARENT"
+          python3 scripts/verify_source_import.py
+          if git ls-remote --exit-code --heads origin "$RELEASE" >/dev/null 2>&1; then
+            echo "Release branch already exists; refusing overwrite" >&2; exit 1
+          fi
+          git push origin "HEAD:refs/heads/$RELEASE"
+          echo "PUBLISHED_COMMIT $(git rev-parse HEAD)"
