@@ -1,0 +1,150 @@
+name: Native unit-like function equality differential at exact Arena pin
+on:
+  push:
+    branches: [test/renovation-unitlike-differential-e1caffe]
+    paths: ['.github/workflows/renovation-unitlike-differential.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Freeze exact registered Nucleus and published fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-run/fixtures
+          git rev-parse HEAD > evidence-run/harness.txt
+          P=7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea
+          git merge-base --is-ancestor "$P" HEAD
+          git diff --exit-code "$P" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json scripts tests tests_py
+          git rev-parse HEAD:src > evidence-run/nucleus-src-tree.txt
+          cargo build --locked --release --features diagnostics > evidence-run/nucleus-build.log 2>&1
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > evidence-run/nucleus-binary.sha256
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15468559071/zip > evidence-run/arena-tests.zip
+          printf '%s  %s\n' fffd0b3a2be3cf00e3bca16a644cf4330f74c2d9dc7eccef87949d8213b67e4a evidence-run/arena-tests.zip | sha256sum -c -
+          python3 - <<'PY'
+          import io,pathlib,tarfile,zipfile
+          o=pathlib.Path('evidence-run')
+          with zipfile.ZipFile(o/'arena-tests.zip') as z:
+              assert z.testzip() is None
+              with tarfile.open(fileobj=io.BytesIO(z.read('lean-arena-tests.tar.gz'))) as t:
+                  for name in ('119_unitLikePi','124_notUnitLikePi'):
+                      ms=[m for m in t.getmembers() if m.isfile() and m.name.endswith('/'+name+'.ndjson')]
+                      assert len(ms)==1,(name,ms)
+                      (o/'fixtures'/('published-'+name+'.ndjson')).write_bytes(t.extractfile(ms[0]).read())
+          PY
+      - name: Install exact previous and updated official kernels
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for pin in a8ad4db e1caffe; do
+            tc="leanprover/lean4-pr-releases:pr-release-16595-$pin"
+            "$HOME/.elan/bin/elan" toolchain install "$tc"
+            "$HOME/.elan/bin/elan" run "$tc" lean --version | tee "evidence-run/oracle-$pin.txt"
+            grep -q "$pin" "evidence-run/oracle-$pin.txt"
+          done
+      - name: Regenerate the exact two source witnesses natively without metadata rewriting
+        run: |
+          set -euo pipefail
+          OUTROOT="$PWD/evidence-run"
+          A="$RUNNER_TEMP/arena-source"
+          git init "$A"
+          git -C "$A" remote add origin https://github.com/leanprover/lean-kernel-arena-beta.git
+          git -C "$A" fetch --depth=1 origin 679723328b8118fb02e9d41b5c86a63ceaeb0359
+          git -C "$A" checkout --detach FETCH_HEAD
+          test "$(git -C "$A" rev-parse HEAD)" = 679723328b8118fb02e9d41b5c86a63ceaeb0359
+          cp "$A/renovation/Renovation.lean" "$OUTROOT/pinned-Renovation.lean"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          o=Path('evidence-run')
+          s=(o/'pinned-Renovation.lean').read_text()
+          p=re.search(r'^ahead_good_thm unitLikePi :[^\n]+\n  fun [^\n]+$',s,re.M)
+          n=re.search(r'^bad_thm notUnitLikePi :[^\n]+$',s,re.M)
+          assert p and n
+          (o/'Pair.lean').write_text('import Renovation.Meta\nset_option linter.unusedVariables false\n\n'+p.group()+'\n\n'+n.group()+'\n\n'+
+              'good_thm reflexiveBoolPi : ∀ (α : Type) (p : α → Bool), p = p := fun α p => Eq.refl p\n'+
+              'good_thm reflexiveUnitPi : ∀ (α : Type) (p : α → Unit), p = p := fun α p => Eq.refl p\n')
+          PY
+          for pin in a8ad4db e1caffe; do
+            D="$RUNNER_TEMP/renovation-$pin"
+            mkdir -p "$D" "$OUTROOT/generated-$pin"
+            cp -a "$A/renovation/." "$D/"
+            cp "$OUTROOT/Pair.lean" "$D/Pair.lean"
+            printf '%s\n' "leanprover/lean4-pr-releases:pr-release-16595-$pin" > "$D/lean-toolchain"
+            (
+              cd "$D"
+              lake build +Renovation.Meta
+              OUT="$OUTROOT/generated-$pin" lake env lean Pair.lean
+            ) > "$OUTROOT/generate-$pin.log" 2>&1 || { cat "$OUTROOT/generate-$pin.log"; exit 1; }
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,hashlib
+          o=Path('evidence-run')
+          pins={'a8ad4db':'a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd','e1caffe':'e1caffea12397adc35a294135afa6042e4ed10dd'}
+          for pin,full in pins.items():
+              files=list((o/('generated-'+pin)).rglob('*.ndjson'))
+              assert len(files)==4,files
+              for f in files:
+                  raw=f.read_bytes()
+                  h=json.loads(raw.splitlines()[0])['meta']
+                  assert h['lean']['githash']==full,h
+                  assert h['format']['version']=='3.2.0',h
+                  (o/'fixtures'/(pin+'-'+f.name)).write_bytes(raw)
+          PY
+      - name: Compare both official kernels and registered Nucleus on unchanged bytes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess,sys
+          o=pathlib.Path('evidence-run')
+          results=[]
+          def run(cmd,raw=None):
+              try:
+                  p=subprocess.run(cmd,input=raw,capture_output=True,timeout=120)
+                  return {'exit':p.returncode,'stdout':p.stdout.decode(errors='replace'),'stderr':p.stderr.decode(errors='replace')}
+              except subprocess.TimeoutExpired as e:
+                  return {'exit':124,'stdout':(e.stdout or b'').decode(errors='replace'),'stderr':(e.stderr or b'').decode(errors='replace')}
+          for f in sorted((o/'fixtures').glob('*.ndjson')):
+              raw=f.read_bytes()
+              m=json.loads(raw.splitlines()[0])['meta']
+              row={'name':f.name,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw),'metadata':m}
+              row['nucleus']=run([sys.executable,'arena.py'],raw)
+              for pin in ('a8ad4db','e1caffe'):
+                  row[pin]=run(['elan','run','leanprover/lean4-pr-releases:pr-release-16595-'+pin,'leanchecker','--from-export',str(f.resolve())])
+              results.append(row)
+              (o/'results.json').write_text(json.dumps(results,indent=2,sort_keys=True)+'\n')
+              print('RESULT',json.dumps(row),flush=True)
+          assert len(results)==10
+          assert all(r['nucleus']['exit'] in (0,1,2) for r in results),results
+          # The genuine reflexive controls must be accepted by their own
+          # kernel; cross-profile outcomes are observations, not assumptions.
+          for r in results:
+              if 'reflexive' in r['name']:
+                  pin=r['name'].split('-')[0]
+                  assert r[pin]['exit']==0,r
+                  assert r['nucleus']['exit']!=1,r
+              if 'notUnitLikePi' in r['name']:
+                  assert r['nucleus']['exit']!=0,r
+          print('UNITLIKE_DIFFERENTIAL_RECORDED',flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-unitlike-differential
+          path: evidence-run/
+          retention-days: 60
