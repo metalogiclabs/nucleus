@@ -69,48 +69,27 @@ jobs:
               assert q.count(a)==1,a
               q=q.replace(a,b)
           replace('    )->bool {','''    )->bool {
-                  fn trace(reason:&str){
-                      #[cfg(feature="diagnostics")]
-                      if std::env::var_os("NUCLEUS_TRACE_SCOPED_UNITLIKE_PI").is_some() {
-                          use std::sync::atomic::{AtomicUsize,Ordering};
-                          static N:AtomicUsize=AtomicUsize::new(0);
-                          if N.fetch_add(1,Ordering::Relaxed)<512 {
-                              eprintln!("NUCLEUS_SCOPED_PI_DIAG:{reason}");
-                          }
+              fn trace(reason:&str){
+                  #[cfg(feature="diagnostics")]
+                  if std::env::var_os("NUCLEUS_TRACE_SCOPED_UNITLIKE_PI").is_some() {
+                      use std::sync::atomic::{AtomicUsize,Ordering};
+                      static N:AtomicUsize=AtomicUsize::new(0);
+                      if N.fetch_add(1,Ordering::Relaxed)<512 {
+                          eprintln!("NUCLEUS_SCOPED_PI_DIAG:{reason}");
                       }
-                  }''')
-          replace('                      let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};',
-                  '                      let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};') if False else None
-          replace('''                let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};''',
-                  '''                let Expr::BVar(index)=checker.expressions.get(cursor.expr)? else{return None};''')
-          replace('''                    EnvBinding::Free(free)=>{
-                          let TypeValue::Term(ty)=checker.checked_type_of_bound_source(
-                              &cursor.env,*index,context,
-                          )? else{return None};'''.replace('\n                          ','\n                        ').replace('\n                              ','\n                            '),
-                  '''                    EnvBinding::Free(free)=>{
-                          trace(&format!("local free={free:?} frame={} index={index} ctx={}",cursor.env.id(),context.len()));
-                          let TypeValue::Term(ty)=checker.checked_type_of_bound_source(
-                              &cursor.env,*index,context,
-                          ).or_else(||{trace("missing-binding-lineage");None})? else{trace("binding-type-not-term");return None};'''.replace('\n                          ','\n                        ').replace('\n                              ','\n                            '))
-          replace('''                            return None;
-                          }
-                          return Some(ty);'''.replace('\n                          ','\n                        ').replace('\n                            ','\n                            '),
-                  '''                            trace("binding-current-context-type-identity-failed");return None;
-                          }
-                          trace(&format!("bound-type-ok free={free:?} ty={ty:?}"));return Some(ty);'''.replace('\n                          ','\n                        ').replace('\n                            ','\n                            '))
-          replace('let a=local_type(self,left,context,&mut fuel)?;',
-                  'let a=local_type(self,left,context,&mut fuel).or_else(||{trace(&format!("left-local-unavailable source={left:?}"));None})?;')
-          replace('let b=local_type(self,right,context,&mut fuel)?;',
-                  'let b=local_type(self,right,context,&mut fuel).or_else(||{trace(&format!("right-local-unavailable source={right:?}"));None})?;')
-          replace('if a!=b && !self.exact_source_capture_identity(&a,&b,&mut fuel){return None;}',
-                  'if a!=b && !self.exact_source_capture_identity(&a,&b,&mut fuel){trace(&format!("whole-type-identity-failed a={a:?} b={b:?}"));return None;} trace("whole-type-identity-proven");')
+                  }
+              }''')
+          replace('EnvBinding::Free(free)=>{','EnvBinding::Free(free)=>{ trace(&format!("local free={free:?} frame={} index={index} ctx={}",cursor.env.id(),context.len()));')
+          import re
+          q,n=re.subn(r'(&cursor\.env,\*index,context,\s*\))\? else\{return None\};',r'\1.or_else(||{trace("missing-binding-lineage");None})? else{trace("binding-type-not-term");return None};',q)
+          assert n==1,n
+          replace('return Some(ty);','trace(&format!("bound-type-ok ty={ty:?}"));return Some(ty);')
+          replace('let a=local_type(self,left,context,&mut fuel)?;','let a=local_type(self,left,context,&mut fuel).or_else(||{trace(&format!("left-local-unavailable source={left:?}"));None})?;')
+          replace('let b=local_type(self,right,context,&mut fuel)?;','let b=local_type(self,right,context,&mut fuel).or_else(||{trace(&format!("right-local-unavailable source={right:?}"));None})?;')
+          replace('if a!=b && !self.exact_source_capture_identity(&a,&b,&mut fuel){return None;}','if a!=b && !self.exact_source_capture_identity(&a,&b,&mut fuel){trace(&format!("whole-type-identity-failed a={a:?} b={b:?}"));return None;} trace("whole-type-identity-proven");')
           replace('match exposed.proven_value()? {','match exposed.proven_value().or_else(||{trace("type-exposure-unknown");None})? {')
-          replace('''if !crate::convert::source_opening_avoids_capture(self,body,fresh,&mut fuel){
-                                  return None;'''.replace('\n                                  ','\n                            '),
-                  '''if !crate::convert::source_opening_avoids_capture(self,body,fresh,&mut fuel){
-                                  trace("fresh-opening-unavailable");return None;'''.replace('\n                                  ','\n                            '))
-          replace('self.unit_like_type_key(&TypeValue::Term(ty),fuel.min(256))?;',
-                  'self.unit_like_type_key(&TypeValue::Term(ty),fuel.min(256)).or_else(||{trace("terminal-unit-like-leaf-unavailable");None})?;')
+          replace('if !crate::convert::source_opening_avoids_capture(self,body,fresh,&mut fuel){','if !crate::convert::source_opening_avoids_capture(self,body,fresh,&mut fuel){trace("fresh-opening-unavailable");')
+          replace('self.unit_like_type_key(&TypeValue::Term(ty),fuel.min(256))?;','self.unit_like_type_key(&TypeValue::Term(ty),fuel.min(256)).or_else(||{trace("terminal-unit-like-leaf-unavailable");None})?;')
           p.write_text(s[:start]+q+s[end:])
           PY
           git diff --check
