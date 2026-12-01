@@ -2181,6 +2181,17 @@ fn compare_values(
                         }
                     }
                 }
+                // The source major may be eta-expandable even when neutral.
+                if depth==context.len() && crate::renovation::receiver_profile() && current_budget>=512{
+                    let reduced=checker.receiver_major_eta(left,context,current_budget)
+                        .map(|v|(true,v))
+                        .or_else(||checker.receiver_major_eta(right,context,current_budget).map(|v|(false,v)));
+                    if let Some((is_left,value))=reduced{
+                        if is_left{current_left=value;}else{current_right=value;}
+                        current_budget=current_budget.saturating_sub(256);
+                        continue;
+                    }
+                }
                 if one_neutral_head_is_free(left, right)
                     && (checker.certified_stuck_nonproof_recursor_on_local(
                         left,
