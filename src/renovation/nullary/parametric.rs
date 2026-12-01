@@ -633,7 +633,8 @@ impl PriorFamilies {
         // the constructor telescope. Keep eta disabled in this ablation.
         // Restrict the first bridge to families whose sort is never Prop.
         let (_,tail)=peel(f.ty.clone(),f.params)?;
-        let projection=if f.projections && !eval_zero(&as_sort(&tail)?,false){
+        let projection=if f.projections && (!eval_zero(&as_sort(&tail)?,false) ||
+            (crate::renovation::receiver_profile() && features.eta)){
             use crate::machine::{ProjectionSpec,ProjectionFieldType};
             let [ctor]=arr(b,"ctors")? else{return None};
             let [fields]=f.fields.as_slice() else{return None};

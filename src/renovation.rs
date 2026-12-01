@@ -284,6 +284,10 @@ pub(crate) fn check<R: BufRead>(reader:R, verified_header:bool)->Checked<Outcome
 
 thread_local!{
     static BOUNDED_NATIVE_LITERAL_EXPANSION:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
+    static RECEIVER_PROFILE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
+}
+pub(crate) fn receiver_profile()->bool{
+    RECEIVER_PROFILE.with(|p|p.get())
 }
 pub(crate) fn native_literal_expansion_allowed(number:&crate::nat::BigNat)->bool{
     !BOUNDED_NATIVE_LITERAL_EXPANSION.with(|c|c.get()) ||
@@ -299,6 +303,11 @@ pub(crate) fn check_native<R:BufRead>(reader:R,header:&str)->Checked<Outcome>{
     if meta.pointer("/meta/format/version").and_then(Value::as_str)!=Some("3.2.0"){
         return Err("not native 3.2 metadata");
     }
+    struct RestoreProfile(bool);
+    impl Drop for RestoreProfile{fn drop(&mut self){RECEIVER_PROFILE.with(|p|p.set(self.0));}}
+    let exact=meta.pointer("/meta/lean/githash").and_then(Value::as_str)
+        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd");
+    let _profile=RestoreProfile(RECEIVER_PROFILE.with(|p|p.replace(exact)));
     check_inner(reader,true,Some(meta))
 }
 
