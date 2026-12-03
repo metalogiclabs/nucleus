@@ -1,0 +1,134 @@
+name: Migrated string boundary differential
+on:
+  push:
+    branches: [research/migrated-string-boundary-20261204]
+    paths: ['.github/workflows/migrated-string-boundary.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Freeze source and recover exact migrated corpus
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/evidence /tmp/corpus
+          git rev-parse HEAD > /tmp/evidence/workflow-commit.txt
+          git rev-parse HEAD:src > /tmp/evidence/source-tree.txt
+          test "$(git rev-parse HEAD:src)" = "$(git rev-parse 7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea:src)" || { git fetch origin 7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea; test "$(git rev-parse HEAD:src)" = "$(git rev-parse 7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea:src)"; }
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15722907413/zip > /tmp/corpus.zip
+          echo 'bee989b334321c193d6cac5972d7b652b96bc03da30d110517d70c82523563c1  /tmp/corpus.zip' | sha256sum -c -
+          unzip -p /tmp/corpus.zip lean-arena-tests.tar.gz > /tmp/corpus.tar.gz
+          tar --no-same-owner -xzf /tmp/corpus.tar.gz -C /tmp/corpus
+      - name: Build unchanged executable and record exact baseline
+        run: |
+          cargo build --locked --release --features diagnostics
+          mkdir -p /tmp/baseline
+          cp target/release/metatron-kernel /tmp/baseline/
+          sha256sum /tmp/baseline/metatron-kernel > /tmp/evidence/baseline.sha256
+      - name: Prepare isolated limit-only and tracing ablation
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('src/renovation/nullary.rs')
+          s=p.read_text()
+          old='pub(super) const MAX_RECORDS: usize = 4096;'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'pub(super) const MAX_RECORDS: usize = 16384;'))
+          p=Path('src/renovation/nullary/composite.rs')
+          s=p.read_text()
+          old='let cert=prior.certify(&tables,block)?;'
+          assert s.count(old)==1
+          s=s.replace(old,'let cert=prior.certify(&tables,block).or_else(||{ eprintln!("NUCLEUS_DIAGNOSTIC_UNSUPPORTED_FAMILY: {:?}",block.pointer("/types/0/name")); None })?;')
+          old='else{tables.add(row)?;}'
+          assert s.count(old)==1
+          s=s.replace(old,'else{tables.add(row).or_else(||{ eprintln!("NUCLEUS_DIAGNOSTIC_UNSUPPORTED_TABLE: {:?}",row.as_object().map(|o|o.keys().collect::<Vec<_>>())); None })?;}')
+          p.write_text(s)
+          PY
+          git diff -- src > /tmp/evidence/limit-only.patch
+          cargo build --locked --release --features diagnostics
+          cp target/release/metatron-kernel /tmp/evidence/limit-only-binary
+          sha256sum target/release/metatron-kernel > /tmp/evidence/limit-only.sha256
+      - name: Install exact preview and official nightly
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:nightly-2026-12-03
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4-pr-releases:pr-release-16595-a8ad4db
+      - name: Differential replay with independently labelled scalar mutations
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess
+          root=pathlib.Path('/tmp/corpus')
+          out=pathlib.Path('/tmp/evidence')
+          flags=json.loads(pathlib.Path('arena-flags.json').read_text())
+          env={k:v for k,v in os.environ.items() if not k.startswith(('NUCLEUS_','METATRON_'))}
+          env.update(flags)
+          cases=[]
+          for p in sorted(root.glob('*/*/*.ndjson')):
+              name=p.stem
+              if name.startswith(('str-','name-')) or name in ('ctor-num-fields','111_levelImaxNested','115_levelImaxNotAssoc','119_unitLikePi','124_notUnitLikePi'):
+                  cases.append((name,p.read_bytes(),0 if p.relative_to(root).parts[0]=='good' else 1,'arena'))
+          p=root/'good/other/str-escape-bmp.ndjson'
+          data=p.read_bytes()
+          lines=data.split(b'\n')
+          slots=[i for i,l in enumerate(lines) if b'"strVal"' in l]
+          assert len(slots)==2
+          def mutant(name,a,b,expected):
+              rows=lines.copy()
+              for idx,body in zip(slots,(a,b)):
+                  old=json.loads(rows[idx])
+                  rows[idx]=b'{"ie":%d,"strVal":"' % old['ie']+body+b'"}'
+              raw=b'\n'.join(rows)
+              if expected==0:
+                  assert json.loads(rows[slots[0]])['strVal']==json.loads(rows[slots[1]])['strVal']
+              else:
+                  assert json.loads(rows[slots[0]])['strVal']!=json.loads(rows[slots[1]])['strVal']
+              cases.append((name,raw,expected,'scalar-pair'))
+          mutant('nul-equal',b'a\\u0000b',b'a\\u0000b',0)
+          mutant('nul-distinct-tail',b'a\\u0000b',b'a\\u0000c',1)
+          mutant('normalization-distinct','é'.encode(),'e\u0301'.encode(),1)
+          mutant('replacement-distinct','�'.encode(),'?'.encode(),1)
+          mutant('astral-equal',b'\\ud83d\\ude00','😀'.encode(),0)
+          mutant('astral-distinct',b'\\ud83d\\ude00','😁'.encode(),1)
+          mutant('escaped-backslash-distinct',b'\\\\u0061',b'a',1)
+          mutant('noncharacter-equal',b'\\uffff','\uffff'.encode(),0)
+          mutant('noncharacter-distinct',b'\\uffff',b'\\ufffe',1)
+          inputs=out/'inputs';inputs.mkdir()
+          rows=[]
+          def run(cmd,raw,filename,env=None):
+              try:
+                  p=subprocess.run(cmd,input=raw if filename is None else None,env=env,capture_output=True,timeout=90)
+                  return {'rc':p.returncode,'stderr':p.stderr.decode(errors='replace')[-1800:],'stdout':p.stdout.decode(errors='replace')[-600:]}
+              except subprocess.TimeoutExpired:return {'rc':124,'stderr':'timeout'}
+              except OSError as e:return {'rc':127,'stderr':str(e)}
+          for name,raw,expected,group in cases:
+              p=inputs/(name+'.ndjson');p.write_bytes(raw)
+              r={'name':name,'group':group,'expected':expected,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw)}
+              r['baseline']=run(['/tmp/baseline/metatron-kernel'],raw,None,env)
+              r['limit_only']=run(['target/release/metatron-kernel'],raw,None,env)
+              r['launcher_limit_only']=run(['python3','arena.py'],raw,None)
+              for label,toolchain in [('preview','leanprover/lean4-pr-releases:pr-release-16595-a8ad4db'),('nightly','leanprover/lean4:nightly-2026-12-03')]:
+                  r[label]=run(['elan','run',toolchain,'leanchecker','--from-export',str(p)],None,p)
+              rows.append(r)
+              print('DIFFERENTIAL',json.dumps(r,ensure_ascii=True),flush=True)
+          (out/'rows.json').write_text(json.dumps(rows,indent=2,ensure_ascii=True)+'\n')
+          print('TOTAL',len(rows),flush=True)
+          PY
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migrated-string-boundary
+          path: /tmp/evidence
