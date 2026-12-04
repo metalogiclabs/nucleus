@@ -216,6 +216,21 @@ def main():
                 or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
             print("Invalid sort identity qualification lineage", file=sys.stderr)
             return 1
+    quotient_profile_path = root / "evidence/renovation-quotient-profile-qualification-20261204.json"
+    if quotient_profile_path.exists():
+        previous = manifest
+        if not sort_identity_path.exists():
+            print("Missing parent sort identity qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(quotient_profile_path.read_text())
+        changed = {"src/renovation/nullary/composite.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(sort_identity_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid quotient profile qualification lineage", file=sys.stderr)
+            return 1
     expected = manifest["runtime_files"]
     actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
     actual.update(("Cargo.toml", "Cargo.lock", "arena.py", "arena-flags.json"))
