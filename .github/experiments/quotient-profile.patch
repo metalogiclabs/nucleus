@@ -1,0 +1,25 @@
+--- a/src/renovation/nullary/composite.rs
++++ b/src/renovation/nullary/composite.rs
+@@ -27,8 +27,11 @@
+     let mut quotient_count=0usize;
+     let mut eq_certified=false;
+     let mut nat_certified=false;
+-    let renovated=meta.pointer("/meta/lean/githash").and_then(Value::as_str)
+-        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd");
++    // Both source profiles use the same quotient declarations and kernel rules.
++    let quotient_profile = matches!(
++        meta.pointer("/meta/lean/githash").and_then(Value::as_str),
++        Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd" | "3158840ce555275ad679a47fd224d887b45d3d88")
++    );
+     for row in rows{
+         if keys(row,&["inductive"]){
+             need(quotient_count==0 || quotient_count==4)?;
+@@ -55,7 +58,7 @@
+             continue;
+         }
+         if keys(row,&["quot"]){
+-            need(renovated && eq_certified && quotient_count<4)?;
++            need(quotient_profile && eq_certified && quotient_count<4)?;
+             let q=row.get("quot")?;
+             need(keys(q,&["kind","name","levelParams","type"]))?;
+             let roles=["type","ctor","lift","ind"];
