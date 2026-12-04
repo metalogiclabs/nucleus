@@ -1,0 +1,61 @@
+name: Qualify bounded sort identity reconstruction
+on:
+  push:
+    branches: [research/sort-identity-qualification-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Verify source and replay Rust and Python tests
+        run: |
+          set -euo pipefail
+          parent=7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea
+          git diff --exit-code "$parent" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json scripts tests tests_py evidence
+          python3 scripts/verify_source_import.py
+          mkdir -p "$RUNNER_TEMP"/{candidate,parent}/target/release "$RUNNER_TEMP"/{results,assets}
+          cargo build --locked --release --features diagnostics
+          cp target/release/metatron-kernel "$RUNNER_TEMP/parent/target/release/"
+          cp arena.py arena-flags.json "$RUNNER_TEMP/parent/"
+          git apply --check .github/experiments/sort-identity.patch
+          git apply .github/experiments/sort-identity.patch
+          git add src
+          git rev-parse "$(git write-tree):src" > "$RUNNER_TEMP/results/src-tree.txt"
+          git diff --cached --binary > "$RUNNER_TEMP/results/qualified.patch"
+          python3 scripts/test.py > "$RUNNER_TEMP/results/rust-tests.log" 2>&1 || { tail -90 "$RUNNER_TEMP/results/rust-tests.log"; exit 1; }
+          python3 -m unittest discover -s tests_py > "$RUNNER_TEMP/results/python-tests.log" 2>&1
+          cargo build --locked --release --features diagnostics
+          cp target/release/metatron-kernel "$RUNNER_TEMP/candidate/target/release/"
+          cp arena.py arena-flags.json "$RUNNER_TEMP/candidate/"
+          sha256sum "$RUNNER_TEMP"/{parent,candidate}/target/release/metatron-kernel arena.py arena-flags.json > "$RUNNER_TEMP/results/binaries.sha256"
+      - name: Authenticate the new corpus and historical qualifications
+        working-directory: ${{ runner.temp }}/assets
+        run: |
+          set -euo pipefail
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15722907413/zip > migrated.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15439683549/zip > gold.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15437290546/zip > paired.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15430357023/zip > frontier.zip
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15429902618/zip > recursion.zip
+          printf '%s  %s\n' bee989b334321c193d6cac5972d7b652b96bc03da30d110517d70c82523563c1 migrated.zip 79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7 gold.zip 58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75 paired.zip d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06 frontier.zip 5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c recursion.zip | sha256sum -c -
+      - name: Replay the registered launcher, historical decisions and paired controls
+        run: python3 .github/experiments/sort-identity-qualify.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sort-identity-qualification
+          path: ${{ runner.temp }}/results
+          retention-days: 60
