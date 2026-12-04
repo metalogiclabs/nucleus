@@ -104,7 +104,7 @@ pub(super) fn check(t: &Tables, block: &Value) -> Option<()> {
             "numIndices","numNested","numParams","type"]))?;
         let members = numbers(ty,"ctors")?;
         let flags = Features::read(ty).ok()?;
-        need(!members.is_empty() && !flags.eta && flags.large && !flags.imp && !flags.k
+        need(!members.is_empty() && (!flags.eta || flags.projections) && flags.large && !flags.imp && !flags.k
             && (!flags.projections || members.len() == 1))?;
         need(numbers(ty,"all")? == names && numbers(ty,"levelParams")?.is_empty()
             && !boolean(ty,"isUnsafe")? && num(ty,"numIndices")? == 0
@@ -133,6 +133,12 @@ pub(super) fn check(t: &Tables, block: &Value) -> Option<()> {
         }
     }
     need(constructors.len() == ctors.len() && cross[0] == cross[1])?;
+    // The actual kernel checks eta permission against recursion of
+    // the block. This standalone certificate installs no reduction
+    // authority: all recursors and constructor scopes still checked.
+    if cross.iter().any(|r| *r) {
+        need(types.iter().all(|ty| boolean(ty,"hasEta")==Some(false)))?;
+    }
     let params = numbers(recs[0],"levelParams")?;
     need(params.len() == 1 && t.name(params[0],0,"u"))?;
     let b = Block {tables:t,names,recursors,constructors,universe:params[0]};
