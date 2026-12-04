@@ -1,0 +1,44 @@
+name: Map the remaining Nucleus declaration boundaries
+on:
+  push:
+    branches: [research/qualified-preview-frontier-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Authenticate the exact runtime, migrated corpus and registered replay
+        run: |
+          set -euo pipefail
+          repo=metalogiclabs/nucleus
+          tmp="$RUNNER_TEMP/frontier"
+          mkdir -p "$tmp/evidence"
+          git diff --exit-code eec4fa5863070c58981935a258992180677dd97d HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json
+          python3 scripts/verify_source_import.py
+          test "$(git rev-parse HEAD:src)" = 00d6b90db68cfb713bb33756116f9fc0ba05be20
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15722907413/zip > "$tmp/migrated.zip"
+          gh api repos/$repo/actions/artifacts/15817544210/zip > "$tmp/qualified.zip"
+          printf '%s  %s\n' bee989b334321c193d6cac5972d7b652b96bc03da30d110517d70c82523563c1 "$tmp/migrated.zip" 71cfb520813d1b4b71e455e405b87948005a28b1681a45e29115f5cae67881f1 "$tmp/qualified.zip" | sha256sum -c -
+          cargo build --locked --release --features diagnostics
+          sha256sum target/release/metatron-kernel arena.py arena-flags.json > "$tmp/evidence/binaries.sha256"
+      - name: Replay all distinct declaration prefixes within the native record bound
+        run: python3 .github/experiments/remaining-prefixes.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remaining-preview-declaration-boundaries
+          path: ${{ runner.temp }}/frontier/evidence
+          retention-days: 60
