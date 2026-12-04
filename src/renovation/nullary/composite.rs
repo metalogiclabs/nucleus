@@ -2,7 +2,7 @@
 //! ordinary declarations. Omitted conversion rules
 //! cannot justify rejection. No raw inductive enters the legacy
 //! parser; only reconstructed constructor-specific iota is enabled.
-//! No eta, projection, K, literal or axiom authority is installed.
+//! Type axioms contribute only a monomorphic sort signature.
 use super::*;
 use crate::convert::DeltaPolicy;
 use crate::environment::{ConstantDecl,Environment};
@@ -13,7 +13,7 @@ use crate::syntax::{Declaration,QuotKind};
 use crate::typecheck::{TypeChecker,TypeValue};
 use crate::value::EnvFrame;
 
-enum Stage { Family(parametric::CertifiedFamily,Option<[NameId;4]>,Option<NameId>), Ordinary(usize,bool,Option<NameId>), Quotient(usize) }
+enum Stage { TypeAxiom(usize), Family(parametric::CertifiedFamily,Option<[NameId;4]>,Option<NameId>), Ordinary(usize,bool,Option<NameId>), Quotient(usize) }
 
 pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     need(rows.len()<=MAX_RECORDS)?;
@@ -57,6 +57,19 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
             }else{None};
             stages.push(Stage::Family(cert,nat,unit));
             families+=1;
+            continue;
+        }
+        if keys(row, &["axiom"]) {
+            need(quotient_count == 0 || quotient_count == 4)?;
+            let ax = row.get("axiom")?;
+            need(keys(ax, &["name", "levelParams", "type", "isUnsafe"]))?;
+            let name = num(ax, "name")?;
+            need(tables.valid_name(name) && names.insert(NameId(name as u64)))?;
+            need(!boolean(ax, "isUnsafe")? && arr(ax, "levelParams")?.is_empty())?;
+            need(num(ax, "type")? < tables.exprs.len())?;
+            stages.push(Stage::TypeAxiom(count));
+            ordinary_rows.push(row.clone());
+            count += 1;
             continue;
         }
         if keys(row,&["quot"]){
@@ -120,9 +133,22 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     let limits=crate::checker::Limits::default();
     let policy=DeltaPolicy::GuardedSemanticFallback;
     let mut env=Environment::empty();
+    let mut rigid_types = HashSet::new();
     for stage in stages {
         match stage{
+            Stage::TypeAxiom(i) => {
+                let Declaration::Axiom { name, level_params, ty } = export.declarations.get(i)? else { return None };
+                need(level_params.is_empty() && is_type_zero(&export, *ty))?;
+                env = env.extend(*name, ConstantDecl::axiom(vec![], *ty)).ok()?;
+                rigid_types.insert(*name);
+            }
             Stage::Family(cert,native_nat,unit)=>{
+                for sig in &cert.signatures {
+                    if sig.kind == crate::inductive::OpaqueInductiveKind::Type &&
+                        sig.level_params.is_empty() && is_type_zero(&export, sig.ty) {
+                        rigid_types.insert(sig.name);
+                    }
+                }
                 let mut derivation=ClosedNonrecursiveDerivation::begin(&env);
                 derivation.promote_all(&export,cert.signatures,limits.judgment_steps,policy).ok()?;
                 env=derivation.finish();
@@ -178,6 +204,11 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
                 else{need(checker.is_proposition(ty,budget).is_proven())?;}
                 let expected=TypeValue::Term(checker.closure(ty,EnvFrame::empty()));
                 if !checker.check_formed(value,&expected,budget).is_proven() {
+                    if !rigid_types.is_empty() && distinct_type_indices(
+                        &checker, &export, value, ty, equality_name, &rigid_types, budget
+                    ) == Some(true) {
+                        return Some(super::super::Outcome::Reject("distinct-rigid-type-index"));
+                    }
                     if hint.is_none() {
                         if let (Some(eq), Some(nat)) = (equality_name, env.nat_primitives()) {
                             if incompatible_nat_equality(&checker, value, ty, eq, nat, budget) == Some(true) {
@@ -240,4 +271,54 @@ fn incompatible_nat_equality(
     Some(actual.into_iter().zip(expected).any(|(left,right)| {
         matches!((zero(left),zero(right)), (Some(a),Some(b)) if a != b)
     }))
+}
+
+fn is_type_zero(export: &crate::parser::ResolvedExport, ty: crate::id::ExprId) -> bool {
+    use crate::syntax::{Expr, Level};
+    matches!(export.exprs.get(ty), Some(Expr::Sort(l))
+        if matches!(export.levels.get(*l), Some(Level::Succ(z)) if z.0 == 0))
+}
+
+// Distinct monomorphic type constants cannot delta-reduce. The registry contains
+// only validated type axioms and inductive families, never transparent aliases.
+fn distinct_type_indices(
+    checker: &TypeChecker<'_>, export: &crate::parser::ResolvedExport,
+    value: crate::id::ExprId, ty: crate::id::ExprId, eq: Option<NameId>,
+    rigid: &HashSet<NameId>, budget: usize,
+) -> Option<bool> {
+    use crate::machine::Transparency;
+    use crate::syntax::Expr;
+    use crate::value::{Closure, FreeId, NeutralHead, Value};
+
+    let machine = checker.machine();
+    let expose = |term: Closure| machine.expose(term, Transparency::Full, budget.min(512))
+        .proven_value().cloned();
+    let rigid_name = |term| {
+        let Value::Neutral(n) = expose(term)? else { return None };
+        let NeutralHead::Const { name, levels } = n.head else { return None };
+        (n.spine.is_empty() && levels.is_empty() && rigid.contains(&name)).then_some(name)
+    };
+    let apart = |a,b| matches!((rigid_name(a),rigid_name(b)), (Some(x),Some(y)) if x != y);
+    let target = expose(checker.closure(ty, EnvFrame::empty()))?;
+    // An identity lambda must return its argument at the required codomain.
+    if let Value::Pi { domain, body } = target {
+        let Expr::Lam { body: result, .. } = export.exprs.get(value)? else { return None };
+        if export.exprs.get(*result) != Some(&Expr::BVar(0)) { return None }
+        return Some(apart(domain, body.under_free(FreeId(0))));
+    }
+    let eq = eq?;
+    let indices = |v| {
+        let Value::Neutral(n) = v else { return None };
+        let NeutralHead::Const { name, .. } = n.head else { return None };
+        let [carrier, a, b] = n.spine.as_slice() else { return None };
+        if name != eq || expose(carrier.clone())? != Value::Sort(crate::level::succ(LevelTerm::Zero)) {
+            return None
+        }
+        Some([a.clone(), b.clone()])
+    };
+    let expected = indices(target)?;
+    let actual = checker.infer(value, budget);
+    let TypeValue::Term(term) = actual.proven_value()? else { return None };
+    let actual = indices(expose(term.clone())?)?;
+    Some(actual.into_iter().zip(expected).any(|(a,b)| apart(a,b)))
 }
