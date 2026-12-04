@@ -305,8 +305,8 @@ pub(crate) fn check_native<R:BufRead>(reader:R,header:&str)->Checked<Outcome>{
     }
     struct RestoreProfile(bool);
     impl Drop for RestoreProfile{fn drop(&mut self){RECEIVER_PROFILE.with(|p|p.set(self.0));}}
-    let exact=meta.pointer("/meta/lean/githash").and_then(Value::as_str)
-        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd");
+    let exact=matches!(meta.pointer("/meta/lean/githash").and_then(Value::as_str),
+        Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd" | "3158840ce555275ad679a47fd224d887b45d3d88"));
     let _profile=RestoreProfile(RECEIVER_PROFILE.with(|p|p.replace(exact)));
     check_inner(reader,true,Some(meta))
 }

@@ -278,6 +278,21 @@ def main():
                 or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"].get(k)} != changed):
             print("Invalid mutual block qualification lineage", file=sys.stderr)
             return 1
+    profile_migration_path = root / "evidence/renovation-receiver-migration-20261205.json"
+    if profile_migration_path.exists():
+        previous = manifest
+        if not mutual_path.exists():
+            print("Missing parent mutual block qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(profile_migration_path.read_text())
+        changed = {"src/renovation.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(mutual_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid receiver migration qualification lineage", file=sys.stderr)
+            return 1
     expected = manifest["runtime_files"]
     actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
     actual.update(("Cargo.toml", "Cargo.lock", "arena.py", "arena-flags.json"))
