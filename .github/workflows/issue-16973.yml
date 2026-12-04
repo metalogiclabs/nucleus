@@ -1,0 +1,117 @@
+name: Issue 16973 projection demand replay
+on:
+  push:
+    branches: ['test/issue-16973-projection-demand-20261205']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Build frozen checker
+        run: cargo build --locked --release --features diagnostics
+      - name: Install merged Lean nightly
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:nightly-2026-12-03
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Replay paired cases
+        shell: bash
+        run: |
+          mkdir -p projection-evidence
+          lean --version | tee projection-evidence/lean-version.txt
+          git rev-parse HEAD > projection-evidence/nucleus-revision.txt
+          python3 - <<'PY'
+          import os, pathlib, subprocess, json, hashlib
+          out = pathlib.Path("projection-evidence").resolve()
+          base = """structure S where
+            a : Nat
+            b : Nat → Nat
+
+          def myBind (x : Option α) (f : α → Option β) : Option β :=
+            match x with
+            | none => none
+            | some a => f a
+
+          def stepBody (flag : Bool) (k1 k2 : Option Nat) : Option Nat :=
+            myBind (if flag then some 1 else some 2) fun v1 =>
+            myBind (if v1 == 1 then some 3 else some 4) fun v2 =>
+            myBind (if v2 == 3 then k1 else k2) fun v3 =>
+            myBind (if v3 == 0 then k1 else k2) fun v4 =>
+            some v4
+
+          def recVisit (flag : Bool) : Nat → Option Nat
+            | 0 => none
+            | fuel + 1 =>
+              stepBody flag (recVisit flag fuel) (recVisit flag fuel)
+
+          def mkPair (flag : Bool) (fuel : Nat) : S × Unit :=
+            ({ a := 0, b := fun _ => match recVisit flag fuel with | some n => n | none => 0 }, ())
+
+          def getS (flag : Bool) (fuel : Nat) : S :=
+            (mkPair flag fuel).1
+          """
+          tactic = """open Lean Meta Elab Tactic in
+          elab "forgeZeroRefl" : tactic =>
+            liftMetaTactic1 fun g => do
+              g.assign (mkApp2 (mkConst ``Eq.refl [Level.succ Level.zero]) (mkConst ``Nat) (mkNatLit 0))
+              return none
+          """
+          def run(args, cwd, log, limit=25, stdin=None, stdout=None, env=None):
+              with open(log, "wb") as err:
+                  try:
+                      p = subprocess.run(["/usr/bin/time","-f","wall=%e rss_kib=%M"]+args,cwd=cwd,stdin=stdin,stdout=stdout if stdout is not None else err,stderr=err,timeout=limit,env=env)
+                      return p.returncode
+                  except subprocess.TimeoutExpired:
+                      return "TIMEOUT"
+          cases=[]
+          root=pathlib.Path.cwd()
+          for depth in (1,2,4):
+              for fuel in (0,4,8,12):
+                  for neg in (False,True):
+                      name=f"d{depth}_f{fuel}_{'neg' if neg else 'pos'}"
+                      folder=out/name
+                      folder.mkdir()
+                      defs=base
+                      if neg:
+                          defs=defs.replace("fuel : Nat) : S × Unit", "fuel : Nat) (selected : Nat) : S × Unit").replace("a := 0","a := selected").replace("fuel : Nat) : S :=", "fuel : Nat) (selected : Nat) : S :=").replace("(mkPair flag fuel).1","(mkPair flag fuel selected).1")
+                      args=" selected" if neg else ""
+                      param=" (selected : Nat)" if neg else ""
+                      for j in range(1,depth):
+                          prev="getS" if j==1 else f"getS{j-1}"
+                          defs+=f"\ndef wrap{j} (flag : Bool) (fuel : Nat){param} : S × Unit := ({prev} flag fuel{args}, ())\ndef getS{j} (flag : Bool) (fuel : Nat){param} : S := (wrap{j} flag fuel{args}).1\n"
+                      getter="getS" if depth==1 else f"getS{depth-1}"
+                      lhs=f"({getter} flag (d + {fuel}){' 0' if neg else ''}).a"
+                      rhs=f"({getter} flag {fuel}{' 1' if neg else ''}).a"
+                      thm=f"theorem mre_proj (flag : Bool) (d : Nat) : {lhs} = {rhs} := "+("by forgeZeroRefl" if neg else "rfl")+"\n"
+                      prefix=("import Lean\n"+tactic if neg else "")+defs
+                      source=folder/"Case.lean"
+                      source.write_text(prefix+thm)
+                      ref=run(["lean","-M","768","Case.lean"],folder,folder/"lean-reference.log",20)
+                      source.rename(folder/"Reference.lean")
+                      source.write_text(prefix+"\nset_option debug.skipKernelTC true in\n"+thm)
+                      build=run(["lean","-o","Case.olean","Case.lean"],folder,folder/"export-build.log",45)
+                      row=dict(case=name,expected="REJECT" if neg else "ACCEPT",lean=ref,export_build=build)
+                      if build==0:
+                          env=dict(os.environ,LEAN_PATH=str(folder))
+                          nd=folder/"case.ndjson"
+                          with nd.open("wb") as f:
+                              row["export"]=run(["leanexport","Case","--","mre_proj"],folder,folder/"export.log",45,stdout=f,env=env)
+                          if row["export"]==0 and nd.stat().st_size:
+                              row["sha256"]=hashlib.sha256(nd.read_bytes()).hexdigest()
+                              with nd.open("rb") as f:
+                                  row["nucleus"]=run(["python3",str(root/"arena.py")],root,folder/"nucleus.log",30,stdin=f)
+                      cases.append(row)
+                      print(json.dumps(row),flush=True)
+                      (out/"results.json").write_text(json.dumps(cases,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: issue-16973-projection-replay
+          path: projection-evidence
