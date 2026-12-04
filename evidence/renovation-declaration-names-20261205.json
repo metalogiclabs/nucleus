@@ -1,0 +1,812 @@
+{
+  "arena_tar_sha256": "bab6be3604d3432d861d017774b40353aaf7f5980f984da38d329c2314e5979e",
+  "changed_inputs": [
+    {
+      "candidate": 1,
+      "group": "arena",
+      "name": "bad/tutorial/130_dup_ind_def.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "1a9d1906057b4d3017875622b2dc7ceacfb3cb3d59f8bb0385c2acd2528a2437"
+    },
+    {
+      "candidate": 1,
+      "group": "arena",
+      "name": "bad/tutorial/131_dup_ctor_def.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "d1bb7ddfc8da66169e07833db976505115d14102c7769e179694aa419d516814"
+    },
+    {
+      "candidate": 1,
+      "group": "arena",
+      "name": "bad/tutorial/132_dup_rec_def.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "84d9261c13011a9ddf9f4c48fc374f16c11b2a891148c91ca0dc169965905964"
+    },
+    {
+      "candidate": 1,
+      "group": "arena",
+      "name": "bad/tutorial/135_dup_ctor_rec.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "8d3f51d7de0c198b43ef03edcb069313dfc18ebf0fdc2343bb46348ea6eb608f"
+    },
+    {
+      "candidate": 1,
+      "group": "arena",
+      "name": "bad/tutorial/136_DupConCon.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "a310cf2920b60d292e70b6ced6508aa0cba94133c9464a131af74521ca311993"
+    },
+    {
+      "candidate": 1,
+      "group": "fixture",
+      "name": "native32-consequential/alias-duplicate-declaration.ndjson",
+      "oracle": null,
+      "parent": 2,
+      "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24"
+    },
+    {
+      "candidate": 1,
+      "group": "fixture",
+      "name": "native32-projection-witness/alias-duplicate-declaration.ndjson",
+      "oracle": null,
+      "parent": 2,
+      "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24"
+    },
+    {
+      "candidate": 1,
+      "group": "fixture",
+      "name": "native32-source-witness/alias-duplicate-declaration.ndjson",
+      "oracle": null,
+      "parent": 2,
+      "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24"
+    }
+  ],
+  "changed_runtime_files": [
+    "arena.py"
+  ],
+  "control_generator": "from pathlib import Path\nimport copy,hashlib,json,subprocess,sys\nq=Path('/tmp/nuc-names')\nbase=list(map(json.loads,Path('/tmp/nuc-permission/used-allowed.ndjson').read_text().splitlines()))\ndefinition=next(r for r in reversed(base) if 'def' in r)\noldname=definition['def']['name']\nnamerow=next(r for r in base if r.get('in')==oldname)\nparent=namerow['str']['pre'];label=namerow['str']['str']\ndef decl(name):\n d=copy.deepcopy(definition);d['def']['name']=name;d['def']['all']=[name];return d\ndef nextid(rows):return 1+max(r['in'] for r in rows if 'in'in r)\ntests=[]\ntests.append(('identical',base+[copy.deepcopy(definition)],1))\nrows=copy.deepcopy(base);n=nextid(rows);rows += [{'in':n,'str':{'pre':parent,'str':label}},decl(n)];tests.append(('aliased-name',rows,1))\nrows=copy.deepcopy(base);n=nextid(rows);rows += [{'in':n,'str':{'pre':0,'str':'Alternate'}},{'in':n+1,'str':{'pre':n,'str':label}},decl(n+1)];tests.append(('distinct-namespace',rows,0))\nrows=copy.deepcopy(base);n=nextid(rows);rows += [{'in':n,'str':{'pre':parent,'str':'0'}},decl(n),{'in':n+1,'num':{'pre':parent,'i':0}},decl(n+1)];tests.append(('string-versus-number',rows,0))\nrows=copy.deepcopy(base);rows.append({'def':{'name':999999}});tests.append(('unresolved-name',rows,None))\nout=[]\nfor name,rows,expected in tests:\n raw=b''.join(json.dumps(r,separators=(',',':')).encode()+b'\\n' for r in rows)\n p=q/(name+'.ndjson');p.write_bytes(raw)\n d=dict(case=name,sha256=hashlib.sha256(raw).hexdigest())\n for label,tool in [('arena','/tmp/nucleus-dec5-tools/arena/bin/leanchecker'),('corrected','/home/agent/nucleus-prtool/bin/leanchecker')]:\n  r=subprocess.run([tool,'--from-export',str(p)],capture_output=True,timeout=20);d[label]=r.returncode\n  if expected is not None:assert r.returncode==expected,(name,r.returncode,r.stdout)\n for label,tool in [('parent','/tmp/nuc-name-parent/arena.py'),('candidate','nucleus/arena.py')]:\n  r=subprocess.run([sys.executable,tool],input=raw,capture_output=True,timeout=20);d[label]=r.returncode\n if expected is not None:assert d['candidate']==expected,d\n else:assert d['candidate']==d['parent']\n out.append(d);print(d,flush=True)\n(q/'controls.json').write_text(json.dumps(out,indent=2))\n",
+  "controls": [
+    {
+      "arena": 1,
+      "candidate": 1,
+      "case": "identical",
+      "corrected": 1,
+      "parent": 2,
+      "sha256": "effd3ccafde1a3dd21b6d5c2c046fcd2cc1a8932d05c3a898a6866ea1a804c22"
+    },
+    {
+      "arena": 1,
+      "candidate": 1,
+      "case": "aliased-name",
+      "corrected": 1,
+      "parent": 2,
+      "sha256": "819401ec5909a51fb0fc155f1854a6d14fc135541ff5bf182e8ee51eef4db1f0"
+    },
+    {
+      "arena": 0,
+      "candidate": 0,
+      "case": "distinct-namespace",
+      "corrected": 0,
+      "parent": 0,
+      "sha256": "7f5b57bb6bf8db3bbf266587d6678afb8243150a2d068530ac42f86ed0e1116b"
+    },
+    {
+      "arena": 0,
+      "candidate": 0,
+      "case": "string-versus-number",
+      "corrected": 0,
+      "parent": 0,
+      "sha256": "f2c8a49a743842714879c614e1fa66756fba471a04f68cc930f1f845cc9512aa"
+    },
+    {
+      "arena": 1,
+      "candidate": 2,
+      "case": "unresolved-name",
+      "corrected": 1,
+      "parent": 2,
+      "sha256": "ca8979fd1928197e3a5048def1fcf560f744aa5b538620ceba0d1e9f26dee638"
+    }
+  ],
+  "exit_codes": {
+    "0": "ACCEPT",
+    "1": "REJECT",
+    "2": "UNKNOWN"
+  },
+  "historical_replay": {
+    "archive_sha256": {
+      "frontier": "d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06",
+      "gold": "79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7",
+      "paired": "58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75",
+      "recursion": "5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c"
+    },
+    "changes": [
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "latest",
+        "expected": "reject",
+        "name": "tutorial/130_dup_ind_def",
+        "parent": 2,
+        "sha256": "982356ddce71688abeee2f8ab518495b0cff5f147d35d837c77e435a4bfecc06"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "latest",
+        "expected": "reject",
+        "name": "tutorial/131_dup_ctor_def",
+        "parent": 2,
+        "sha256": "9f99762519ba157e69c4e4778b12196a63cc8f4f3bfb38cc4e07b4cb2d8228cb"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "latest",
+        "expected": "reject",
+        "name": "tutorial/132_dup_rec_def",
+        "parent": 2,
+        "sha256": "a7126a5eefbc76c4661da8d3cadfb5bde49b5e2750e736d57eee3c2ccc1b328c"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "latest",
+        "expected": "reject",
+        "name": "tutorial/135_dup_ctor_rec",
+        "parent": 2,
+        "sha256": "3c34466632b8376348c0e1c6de4745205b8daa1a8ae3fa225708e19fc4439637"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "latest",
+        "expected": "reject",
+        "name": "tutorial/136_DupConCon",
+        "parent": 2,
+        "sha256": "71720d867868004b9a8dd524fea526a17497f8d41a4dce166542ad2aaec1956b"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "preview",
+        "expected": "reject",
+        "name": "tutorial/130_dup_ind_def",
+        "parent": 2,
+        "sha256": "982356ddce71688abeee2f8ab518495b0cff5f147d35d837c77e435a4bfecc06"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "preview",
+        "expected": "reject",
+        "name": "tutorial/131_dup_ctor_def",
+        "parent": 2,
+        "sha256": "9f99762519ba157e69c4e4778b12196a63cc8f4f3bfb38cc4e07b4cb2d8228cb"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "preview",
+        "expected": "reject",
+        "name": "tutorial/132_dup_rec_def",
+        "parent": 2,
+        "sha256": "a7126a5eefbc76c4661da8d3cadfb5bde49b5e2750e736d57eee3c2ccc1b328c"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "preview",
+        "expected": "reject",
+        "name": "tutorial/135_dup_ctor_rec",
+        "parent": 2,
+        "sha256": "3c34466632b8376348c0e1c6de4745205b8daa1a8ae3fa225708e19fc4439637"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "preview",
+        "expected": "reject",
+        "name": "tutorial/136_DupConCon",
+        "parent": 2,
+        "sha256": "71720d867868004b9a8dd524fea526a17497f8d41a4dce166542ad2aaec1956b"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "current",
+        "expected": "reject",
+        "name": "tutorial/130_dup_ind_def",
+        "parent": 2,
+        "sha256": "0b5a577fcafc8570c9fd2b34c262eca693e5075e351fca71e076f74fbba9fd30"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "current",
+        "expected": "reject",
+        "name": "tutorial/131_dup_ctor_def",
+        "parent": 2,
+        "sha256": "72f792103da6769d3eb8a8944db5d672ed1d834608fa633a2ec9c7a423920437"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "current",
+        "expected": "reject",
+        "name": "tutorial/132_dup_rec_def",
+        "parent": 2,
+        "sha256": "9502f9b93bc8c30c38a98f2d9ed4f3169c5bc9989f1d8aace57da7fed1550cc4"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "current",
+        "expected": "reject",
+        "name": "tutorial/135_dup_ctor_rec",
+        "parent": 2,
+        "sha256": "6dd01c9c928ec069926f6f2ac1f8c24d941367adf2dcbc7691c9c2e0df8e1eb5"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "current",
+        "expected": "reject",
+        "name": "tutorial/136_DupConCon",
+        "parent": 2,
+        "sha256": "2e56ffe3972a181bcb4109387f2019b3f40f382ec164242552b842ac3963d7ea"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "prior",
+        "expected": "reject",
+        "name": "tutorial/130_dup_ind_def",
+        "parent": 2,
+        "sha256": "50b6b0a02d6fc3128349100eae95410ba718c8b34daab1cf8bede1a8c1f70c9c"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "prior",
+        "expected": "reject",
+        "name": "tutorial/131_dup_ctor_def",
+        "parent": 2,
+        "sha256": "b56b6d32de5196113cdef22c1ac81cb68790a21b81927b35c45a8cc7060f6734"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "prior",
+        "expected": "reject",
+        "name": "tutorial/132_dup_rec_def",
+        "parent": 2,
+        "sha256": "eb358801f58b44803306865c0f09e02a2a3934a7eedfd9528de0c5baddda7a4f"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "prior",
+        "expected": "reject",
+        "name": "tutorial/135_dup_ctor_rec",
+        "parent": 2,
+        "sha256": "319e11cf49b55343757d0a39250ac7ac1626f9f1913c8e5da43bcc00b3721ef0"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "prior",
+        "expected": "reject",
+        "name": "tutorial/136_DupConCon",
+        "parent": 2,
+        "sha256": "8db10e3a077b024195c0788f80aa1a381cf3520a28b8a84d89e9f69993333ccf"
+      },
+      {
+        "before": 2,
+        "candidate": 1,
+        "cohort": "protected",
+        "expected": 1,
+        "name": "alias-duplicate-declaration",
+        "parent": 2,
+        "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24"
+      }
+    ],
+    "native_checks": [
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+        "exit": 1,
+        "name": "tutorial/130_dup_ind_def",
+        "sha256": "982356ddce71688abeee2f8ab518495b0cff5f147d35d837c77e435a4bfecc06"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+        "exit": 1,
+        "name": "tutorial/130_dup_ind_def",
+        "sha256": "982356ddce71688abeee2f8ab518495b0cff5f147d35d837c77e435a4bfecc06"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+        "exit": 1,
+        "name": "tutorial/131_dup_ctor_def",
+        "sha256": "9f99762519ba157e69c4e4778b12196a63cc8f4f3bfb38cc4e07b4cb2d8228cb"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+        "exit": 1,
+        "name": "tutorial/131_dup_ctor_def",
+        "sha256": "9f99762519ba157e69c4e4778b12196a63cc8f4f3bfb38cc4e07b4cb2d8228cb"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+        "exit": 1,
+        "name": "tutorial/132_dup_rec_def",
+        "sha256": "a7126a5eefbc76c4661da8d3cadfb5bde49b5e2750e736d57eee3c2ccc1b328c"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+        "exit": 1,
+        "name": "tutorial/132_dup_rec_def",
+        "sha256": "a7126a5eefbc76c4661da8d3cadfb5bde49b5e2750e736d57eee3c2ccc1b328c"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+        "exit": 1,
+        "name": "tutorial/135_dup_ctor_rec",
+        "sha256": "3c34466632b8376348c0e1c6de4745205b8daa1a8ae3fa225708e19fc4439637"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+        "exit": 1,
+        "name": "tutorial/135_dup_ctor_rec",
+        "sha256": "3c34466632b8376348c0e1c6de4745205b8daa1a8ae3fa225708e19fc4439637"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+        "exit": 1,
+        "name": "tutorial/136_DupConCon",
+        "sha256": "71720d867868004b9a8dd524fea526a17497f8d41a4dce166542ad2aaec1956b"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+        "exit": 1,
+        "name": "tutorial/136_DupConCon",
+        "sha256": "71720d867868004b9a8dd524fea526a17497f8d41a4dce166542ad2aaec1956b"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+        "exit": 1,
+        "name": "tutorial/130_dup_ind_def",
+        "sha256": "0b5a577fcafc8570c9fd2b34c262eca693e5075e351fca71e076f74fbba9fd30"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+        "exit": 1,
+        "name": "tutorial/130_dup_ind_def",
+        "sha256": "0b5a577fcafc8570c9fd2b34c262eca693e5075e351fca71e076f74fbba9fd30"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+        "exit": 1,
+        "name": "tutorial/131_dup_ctor_def",
+        "sha256": "72f792103da6769d3eb8a8944db5d672ed1d834608fa633a2ec9c7a423920437"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+        "exit": 1,
+        "name": "tutorial/131_dup_ctor_def",
+        "sha256": "72f792103da6769d3eb8a8944db5d672ed1d834608fa633a2ec9c7a423920437"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+        "exit": 1,
+        "name": "tutorial/132_dup_rec_def",
+        "sha256": "9502f9b93bc8c30c38a98f2d9ed4f3169c5bc9989f1d8aace57da7fed1550cc4"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+        "exit": 1,
+        "name": "tutorial/132_dup_rec_def",
+        "sha256": "9502f9b93bc8c30c38a98f2d9ed4f3169c5bc9989f1d8aace57da7fed1550cc4"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+        "exit": 1,
+        "name": "tutorial/135_dup_ctor_rec",
+        "sha256": "6dd01c9c928ec069926f6f2ac1f8c24d941367adf2dcbc7691c9c2e0df8e1eb5"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+        "exit": 1,
+        "name": "tutorial/135_dup_ctor_rec",
+        "sha256": "6dd01c9c928ec069926f6f2ac1f8c24d941367adf2dcbc7691c9c2e0df8e1eb5"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+        "exit": 1,
+        "name": "tutorial/136_DupConCon",
+        "sha256": "2e56ffe3972a181bcb4109387f2019b3f40f382ec164242552b842ac3963d7ea"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+        "exit": 1,
+        "name": "tutorial/136_DupConCon",
+        "sha256": "2e56ffe3972a181bcb4109387f2019b3f40f382ec164242552b842ac3963d7ea"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+        "exit": 1,
+        "name": "tutorial/130_dup_ind_def",
+        "sha256": "50b6b0a02d6fc3128349100eae95410ba718c8b34daab1cf8bede1a8c1f70c9c"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+        "exit": 1,
+        "name": "tutorial/130_dup_ind_def",
+        "sha256": "50b6b0a02d6fc3128349100eae95410ba718c8b34daab1cf8bede1a8c1f70c9c"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+        "exit": 1,
+        "name": "tutorial/131_dup_ctor_def",
+        "sha256": "b56b6d32de5196113cdef22c1ac81cb68790a21b81927b35c45a8cc7060f6734"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+        "exit": 1,
+        "name": "tutorial/131_dup_ctor_def",
+        "sha256": "b56b6d32de5196113cdef22c1ac81cb68790a21b81927b35c45a8cc7060f6734"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+        "exit": 1,
+        "name": "tutorial/132_dup_rec_def",
+        "sha256": "eb358801f58b44803306865c0f09e02a2a3934a7eedfd9528de0c5baddda7a4f"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+        "exit": 1,
+        "name": "tutorial/132_dup_rec_def",
+        "sha256": "eb358801f58b44803306865c0f09e02a2a3934a7eedfd9528de0c5baddda7a4f"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+        "exit": 1,
+        "name": "tutorial/135_dup_ctor_rec",
+        "sha256": "319e11cf49b55343757d0a39250ac7ac1626f9f1913c8e5da43bcc00b3721ef0"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+        "exit": 1,
+        "name": "tutorial/135_dup_ctor_rec",
+        "sha256": "319e11cf49b55343757d0a39250ac7ac1626f9f1913c8e5da43bcc00b3721ef0"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+        "exit": 1,
+        "name": "tutorial/136_DupConCon",
+        "sha256": "8db10e3a077b024195c0788f80aa1a381cf3520a28b8a84d89e9f69993333ccf"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+        "exit": 1,
+        "name": "tutorial/136_DupConCon",
+        "sha256": "8db10e3a077b024195c0788f80aa1a381cf3520a28b8a84d89e9f69993333ccf"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: N\n",
+        "exit": 1,
+        "name": "alias-duplicate-declaration",
+        "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "diagnostic": "uncaught exception: Duplicate declaration: N\n",
+        "exit": 1,
+        "name": "alias-duplicate-declaration",
+        "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24"
+      }
+    ],
+    "rows": 1527,
+    "unique_inputs": 1089
+  },
+  "lean_producers": {
+    "arena": "Lean (version 4.38.0-nightly-2026-12-03, x86_64-unknown-linux-gnu, commit 3158840ce555275ad679a47fd224d887b45d3d88, Release)",
+    "corrected": "Lean (version 4.38.0-pre, x86_64-unknown-linux-gnu, commit 693d58d37e346281be6a61fd61268fe3f677cee5, Release)"
+  },
+  "local_release_profile": "Rust 1.99.1; diagnostics; opt-level 1, 32 codegen units, LTO off for local replay.",
+  "native_rechecks": [
+    {
+      "case": "bad/tutorial/130_dup_ind_def.ndjson",
+      "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+      "sha256": "1a9d1906057b4d3017875622b2dc7ceacfb3cb3d59f8bb0385c2acd2528a2437",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/130_dup_ind_def.ndjson",
+      "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_def\n",
+      "sha256": "1a9d1906057b4d3017875622b2dc7ceacfb3cb3d59f8bb0385c2acd2528a2437",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/131_dup_ctor_def.ndjson",
+      "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+      "sha256": "d1bb7ddfc8da66169e07833db976505115d14102c7769e179694aa419d516814",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/131_dup_ctor_def.ndjson",
+      "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_def.mk\n",
+      "sha256": "d1bb7ddfc8da66169e07833db976505115d14102c7769e179694aa419d516814",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/132_dup_rec_def.ndjson",
+      "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+      "sha256": "84d9261c13011a9ddf9f4c48fc374f16c11b2a891148c91ca0dc169965905964",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/132_dup_rec_def.ndjson",
+      "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_rec_def.rec\n",
+      "sha256": "84d9261c13011a9ddf9f4c48fc374f16c11b2a891148c91ca0dc169965905964",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/135_dup_ctor_rec.ndjson",
+      "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+      "sha256": "8d3f51d7de0c198b43ef03edcb069313dfc18ebf0fdc2343bb46348ea6eb608f",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/135_dup_ctor_rec.ndjson",
+      "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ctor_rec.rec\n",
+      "sha256": "8d3f51d7de0c198b43ef03edcb069313dfc18ebf0fdc2343bb46348ea6eb608f",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/136_DupConCon.ndjson",
+      "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+      "sha256": "a310cf2920b60d292e70b6ced6508aa0cba94133c9464a131af74521ca311993",
+      "verdict": 1
+    },
+    {
+      "case": "bad/tutorial/136_DupConCon.ndjson",
+      "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: dup_ind_con_con.mk\n",
+      "sha256": "a310cf2920b60d292e70b6ced6508aa0cba94133c9464a131af74521ca311993",
+      "verdict": 1
+    },
+    {
+      "case": "native32-source-witness/alias-duplicate-declaration.ndjson",
+      "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: N\n",
+      "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24",
+      "verdict": 1
+    },
+    {
+      "case": "native32-source-witness/alias-duplicate-declaration.ndjson",
+      "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+      "diagnostic": "uncaught exception: Duplicate declaration: N\n",
+      "sha256": "c28bfae0258da772e4b4211b9f0b33e54d4bb5077e5e405c13df411866279b24",
+      "verdict": 1
+    }
+  ],
+  "original_commit": "578697991a903ab78d344aa71165d465bef3c3d7",
+  "original_src_tree": "362242c265ee2b1758645c78ad141ad78bf6f8c2",
+  "parent_manifest_sha256": "19729be22f8141595752fe5114c28521547b9530ecba1b9c3e9500e621fe8d18",
+  "python_tests": 31,
+  "qualification_binary_sha256": "3d1009b8447eab34e6669bbd08539157fce1e1c2626d30015cb5e28d0fd648c0",
+  "remaining": "The 371-case local corpus has 248 correct, zero incorrect and 123 UNKNOWN. Official integration is separate. Performance on Lean #16973 is UNKNOWN.",
+  "runtime_files": {
+    "Cargo.lock": {
+      "git_blob": "7ff1b6917d801bbb3f9f54f256f95d6059d10ed0",
+      "sha256": "3dc517a448863bac6588ad65c73f7e5679fd84d642394453330ac1dd6151c22c"
+    },
+    "Cargo.toml": {
+      "git_blob": "262e8586b9ca21f480aef057b15d16723ddf471c",
+      "sha256": "5a448ecdebcb3e4a65977885f4f950b209dc8a544656e1cad3c1f57bd5560955"
+    },
+    "arena-flags.json": {
+      "git_blob": "1aeb2cab519c1afb51b2946d630dcdc67e201614",
+      "sha256": "ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c"
+    },
+    "arena.py": {
+      "git_blob": "ea410bd4dba0da763463600b3c62a63c27a5174d",
+      "sha256": "5d58aeb4a3a68e9b4d2e975ec169648e30488b1005160a7954fc356276457b47"
+    },
+    "src/capability.rs": {
+      "git_blob": "193ff62e6b9628e79c8871d92915db17e2425efb",
+      "sha256": "465c7b8f6a8e23f7e6900320aebb356f2f6291795a5923565685022e3d730953"
+    },
+    "src/checker.rs": {
+      "git_blob": "fdc01a79dc9fd01fe64e7d3c9a172e17fee6c29d",
+      "sha256": "08ab0466bdefb4a10b0c49bb0b5ab0d3efbbbdb3c95895bc99427b5276ad22a9"
+    },
+    "src/convert.rs": {
+      "git_blob": "15aac62f4aa1e16f5e783752089d9f519ebaed40",
+      "sha256": "a888f3aa78132fb6f35048f2785b21e32cad2c93ee8e58292b69a49ed19423c4"
+    },
+    "src/diagnostics.rs": {
+      "git_blob": "f090cf597ba2a96134a08ec8d98233751e238b87",
+      "sha256": "2d94c257aa27566aaa6dbdd45a9b5f7beed41e4eda054176b026116c6cfedfdc"
+    },
+    "src/environment.rs": {
+      "git_blob": "0ccc6763dee82123112aa3f2ef9d92a66bcc31db",
+      "sha256": "05fc0f51a7715f1efb81d8642761132639f348fb68a979036d6493c528cde5fd"
+    },
+    "src/id.rs": {
+      "git_blob": "a0dc21397aa67e592e5a388cb475f845ac4393cd",
+      "sha256": "79f7d6e2c32b0f50a391d197e4eee32dc0bf9bc4ec96d27a1e31eed833dd215b"
+    },
+    "src/indexed_prop.rs": {
+      "git_blob": "c04710139f32f7fac83d1a9216ca906cd10682a9",
+      "sha256": "ab9f35c77c8c285e12f60bca2b50d40faa8ae1673e1a6bfb300f00e1fd683e76"
+    },
+    "src/inductive.rs": {
+      "git_blob": "95dce73d54f2c223a0ca1d327169d93d569a6fa1",
+      "sha256": "f8111184a6c4a37ebfa362679d4c79d2a9f3297c41fd524cc45b71ca7b39e1dd"
+    },
+    "src/judgment.rs": {
+      "git_blob": "4a3f8cf452e57c92ba11504e8e257ffff068c8c6",
+      "sha256": "41714ffe0ba04ae42a1329f0a083f632eec6ae3102d1cc9e0c7ab3ca8c082f6d"
+    },
+    "src/level.rs": {
+      "git_blob": "c441125173bc4e0f2036669d57dc8c66929ff684",
+      "sha256": "6a4d15b276f1cb7dd3f44d462b2f7ab2325d25f78b38a7086f3c86ff93de3df9"
+    },
+    "src/lib.rs": {
+      "git_blob": "1a53696efc472dcd27822c9591aea6787a308809",
+      "sha256": "b47ca53ad64af7a1b107c24467bc6bc8f789f41e1a50c1b99a5f371fe8c55a37"
+    },
+    "src/machine.rs": {
+      "git_blob": "917191029b57f37c6a61fcc0d42cdb3fd3bce915",
+      "sha256": "1b44976726067dbe708fb616d4b2fbbe373ab0a509b4342bc1586412c561a10e"
+    },
+    "src/main.rs": {
+      "git_blob": "68162be0954848e163f3ab672c822ff5c386e5e3",
+      "sha256": "f91aff65ae0397b5a99cd657260d6ba6097af201dbf7d31d5baca8e17d51f565"
+    },
+    "src/nat.rs": {
+      "git_blob": "493c28305a6043ae78749aa17245d17ea9fb9259",
+      "sha256": "b1767ff422548733e756056e2470771bfa9eed2bcbb71082e8d494cfa1869b88"
+    },
+    "src/parser.rs": {
+      "git_blob": "491bd9ca8e202be73f0995da8f327c38906c8201",
+      "sha256": "e423a8189a9b06fe0dedf776284c8b756c5973f532cae58e75f3d4ea10468e38"
+    },
+    "src/renovation.rs": {
+      "git_blob": "75be8035549a320e3db82c55c042898b4fda25bd",
+      "sha256": "d71359f5daa4623dab44ffffc0aa10c2b3e6014bfffc811d96b4d148d21c27fa"
+    },
+    "src/renovation/nullary.rs": {
+      "git_blob": "9242c4c4b5958843a90da7a7bff21bd02438d26e",
+      "sha256": "ab60220c2e476d6cdf76734bfe756dfec10e6b64252f550f0fc0a692790deafe"
+    },
+    "src/renovation/nullary/composite.rs": {
+      "git_blob": "15004f8f0cd233425ac1e78d724bb08be0c682ce",
+      "sha256": "7ca6edd9f0fa6a6f14b6afff726c0d013956a0b2919bce0160939989ab7cba15"
+    },
+    "src/renovation/nullary/mutual.rs": {
+      "git_blob": "f6da5477d761fca679b98a4a832ece7716bd3e62",
+      "sha256": "a53b489d946bd071460834678e2a08086d876a99e97d76b20b3879cf3e66bf63"
+    },
+    "src/renovation/nullary/parametric.rs": {
+      "git_blob": "195865691ab6773426bdad21333d6d8a932624ad",
+      "sha256": "c3fd7a9d2c41760c64c34dcf2963837ae26beaa816466e88e3a125a2b2e3a5c8"
+    },
+    "src/renovation/nullary/parametric/projection.rs": {
+      "git_blob": "b02e1b25b5606834b35f37cf910e84c85233cd7b",
+      "sha256": "ec18bea32789732500427ff21c5511e035c15006397f0f5757fddf706131318b"
+    },
+    "src/renovation/semantic_names.rs": {
+      "git_blob": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "git_blob_sha": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "sha256": "43facefac17eeade396d16b9d7766505fa4885d37187196d387acd87c7bd4a2d"
+    },
+    "src/renovation/unique_json.rs": {
+      "git_blob": "baab1df557e4a5db441f730cbceb7b1067fe3ebf",
+      "sha256": "725ea98cbf44fec2821fe2dd305d563b401f5bf2e0a9af6de69f30fa4c8d2f7b"
+    },
+    "src/syntax.rs": {
+      "git_blob": "9fd875b3db4aa5f9e1ffa684781777be2ba92e91",
+      "sha256": "6ba86a3b6820d9739f8cb5ad1ede3906f456cf2a16119d712a85795cda376116"
+    },
+    "src/typecheck.rs": {
+      "git_blob": "3dc37882b3dcbbf073619a3e1941eba507d3e81f",
+      "sha256": "b6d812477595468903753b5af6da7e6d107aa948f5214c2b11af5e4cd4c5dc86"
+    },
+    "src/value.rs": {
+      "git_blob": "1d70c62a9734f9d2bc581ad8b454f62358623244",
+      "sha256": "cb9629b77dd823870594923b07a000f2f363014486c0ec4bcec60387fde0aef1"
+    },
+    "src/verdict.rs": {
+      "git_blob": "b7068fd72566be773e5175dea105811754bdb4e4",
+      "sha256": "e2154540cb78dee760db6800999d6d134bec90ae6c03a0a1bd297efb0eb5885c"
+    }
+  },
+  "rust_tests": {
+    "ignored": 17,
+    "passed": 388
+  },
+  "scope": "Extend the existing semantic-name membership traversal to refute repeated declarations, including across inductive types, constructors, recursors and ordinary declarations. Resolve alias name-table entries to the same identity. Preserve prefixes and string versus numeric tags. Unresolved names supply no refutation. The kernel executable and launch flags retain their qualified hashes.",
+  "source_base_commit": "eb553d022907d10697d6d45575e5408dfc6ab39f",
+  "status": "WARRANTED_BOUNDED",
+  "verdict_counts_by_cohort": {
+    "alias": {
+      "0 to 0": 16,
+      "1 to 1": 8
+    },
+    "arena": {
+      "0 to 0": 159,
+      "1 to 1": 84,
+      "2 to 1": 5,
+      "2 to 2": 123
+    },
+    "fixture": {
+      "0 to 0": 102,
+      "1 to 1": 83,
+      "2 to 1": 3,
+      "2 to 2": 39
+    },
+    "fresh": {
+      "0 to 0": 1
+    },
+    "matrix": {
+      "0 to 0": 54,
+      "1 to 1": 52,
+      "2 to 2": 5
+    },
+    "minimal": {
+      "0 to 0": 4,
+      "1 to 1": 2
+    },
+    "native_context": {
+      "0 to 0": 5,
+      "2 to 2": 1
+    }
+  }
+}

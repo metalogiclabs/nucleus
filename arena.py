@@ -57,9 +57,10 @@ def _unique_object(pairs):
 
 
 def membership_refutation(raw):
-    """Refute only resolved semantic-name membership mismatches, not raw IDs.
+    """Refute membership mismatches and duplicate declarations by resolved name.
 
-    Compare membership sets, not the physical ordering of export rows.
+    Compare membership sets independently of export row order. Name aliases
+    share one identity, while string and numeric components remain distinct.
     Unresolved or ambiguous names confer no rejection authority.
     """
     try:
@@ -70,6 +71,7 @@ def membership_refutation(raw):
         return None
     table = {0: 0}
     canonical = {}
+    declared = set()
     def nat(x):
         return type(x) is int and x >= 0
     def resolve(xs):
@@ -81,6 +83,7 @@ def membership_refutation(raw):
             row = json.loads(line, object_pairs_hook=_unique_object)
             if not isinstance(row, dict):
                 return None
+            declarations = []
             if "in" in row:
                 i = row["in"]
                 if not nat(i) or i in table or i == 0:
@@ -108,13 +111,30 @@ def membership_refutation(raw):
                 if not isinstance(types, list) or not isinstance(recs, list) or not types:
                     return None
                 names = resolve([item["name"] for item in types])
-                if names is None or len(set(names)) != len(names):
+                if names is None:
                     return None
+                if len(set(names)) != len(names):
+                    return "duplicate-declaration-name"
                 all_lists = [resolve(item["all"]) for item in types + recs]
                 if any(xs is None for xs in all_lists):
                     return None
                 if any(set(xs) != set(names) for xs in all_lists):
                     return "inductive-block-membership-mismatch"
+                ctors = block["ctors"]
+                if not isinstance(ctors, list):
+                    return None
+                declarations = types + ctors + recs
+            elif len(row) == 1 and next(iter(row)) in ("def", "thm", "axiom", "quot"):
+                declarations = [next(iter(row.values()))]
+            if not all(isinstance(item, dict) for item in declarations):
+                return None
+            introduced = resolve([item.get("name") for item in declarations])
+            if introduced is None:
+                return None
+            for name in introduced:
+                if name in declared:
+                    return "duplicate-declaration-name"
+                declared.add(name)
         except (ValueError, TypeError, KeyError, RecursionError):
             return None
     return None
