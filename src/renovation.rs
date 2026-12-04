@@ -351,8 +351,7 @@ fn check_inner<R: BufRead>(reader: R, verified_header: bool, native_meta:Option<
     }
     // The exact reference profile declares projection permission as part
     // of the inductive interface. An unused table node conveys no warrant.
-    if native_meta.as_ref().and_then(|v|v.pointer("/meta/lean/githash")).and_then(Value::as_str)
-        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd") {
+    if receiver_profile() {
         if whole_export.as_ref().is_some_and(|rows|nullary::used_forbidden_projection(rows).unwrap_or(false)) {
             return Ok(Outcome::Reject("source-used-forbidden-projection"));
         }
