@@ -28,6 +28,8 @@ enum Expr {
 struct Tables {
     names: Vec<Option<(usize,NamePart)>>,
     name_keys: HashSet<(usize,NamePart)>,
+    sort_identities: HashSet<usize>,
+    used_sort_identity: std::cell::Cell<bool>,
     levels: Vec<Level>,
     exprs: Vec<Expr>,
 }
@@ -45,7 +47,7 @@ fn numbers(x:&Value,k:&str)->Option<Vec<usize>>{arr(x,k)?.iter().map(nat).collec
 fn need(ok:bool)->Option<()> { ok.then_some(()) }
 
 impl Tables {
-    fn new()->Self { Self{names:vec![None],name_keys:HashSet::new(),levels:vec![Level::Zero],exprs:vec![]} }
+    fn new()->Self { Self{names:vec![None],name_keys:HashSet::new(),sort_identities:HashSet::new(),used_sort_identity:std::cell::Cell::new(false),levels:vec![Level::Zero],exprs:vec![]} }
     fn valid_name(&self,n:usize)->bool {n>0 && n<self.names.len()}
     fn name(&self,n:usize,p:usize,s:&str)->bool {
         self.names.get(n).and_then(Option::as_ref).is_some_and(|(pre,part)|*pre==p&&matches!(part,NamePart::Str(v) if v==s))

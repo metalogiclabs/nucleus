@@ -13,7 +13,7 @@ use crate::syntax::{Declaration,QuotKind};
 use crate::typecheck::{TypeChecker,TypeValue};
 use crate::value::EnvFrame;
 
-enum Stage { Family(parametric::CertifiedFamily,Option<[NameId;4]>,Option<NameId>), Ordinary(usize), Quotient(usize) }
+enum Stage { Family(parametric::CertifiedFamily,Option<[NameId;4]>,Option<NameId>), Ordinary(usize,bool), Quotient(usize) }
 
 pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
     need(rows.len()<=MAX_RECORDS)?;
@@ -100,7 +100,10 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
         // sequential stage must check the entire preceding declaration
         // before installing any later family certificate using it.
         let _=prior.remember_ordinary(&tables,item);
-        stages.push(Stage::Ordinary(count));
+        if is_def && parametric::is_sort_identity(&tables, item) == Some(true) {
+            tables.sort_identities.insert(name);
+        }
+        stages.push(Stage::Ordinary(count,tables.used_sort_identity.get()));
         count+=1;
         ordinary_rows.push(row.clone());
     }
@@ -146,7 +149,7 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
                 env=crate::checker::check_quot_declaration(&export,&env,*name,level_params,*ty,*kind,limits,policy,true).ok()?;
                 if *kind==QuotKind::Ind { need(env.quot_primitives().is_some())?; }
             },
-            Stage::Ordinary(i)=>{
+            Stage::Ordinary(i,used_sort_identity)=>{
                 let (name,ps,ty,value,hint)=match export.declarations.get(i)?{
                     Declaration::Definition{name,level_params,ty,value,preferred_for_reduction}=>
                         (*name,level_params.clone(),*ty,*value,Some(*preferred_for_reduction)),
@@ -154,14 +157,22 @@ pub(super) fn check(rows:&[Value],meta:Value)->Option<super::super::Outcome>{
                         (*name,level_params.clone(),*ty,*value,None),
                     _=>return None,
                 };
+                // A newly reconstructed family can expose much more conversion
+                // work in its consumers. Exhaustion remains a decline.
+                const SORT_IDENTITY_JUDGMENT_STEPS: usize = 768;
+                let budget = if used_sort_identity {
+                    limits.judgment_steps.min(SORT_IDENTITY_JUDGMENT_STEPS)
+                } else {
+                    limits.judgment_steps
+                };
                 let checker=TypeChecker::with_level_substitution(
                     &export.exprs,&export.levels,&env,
                     ps.iter().map(|p|(*p,LevelTerm::param(format!("u#{}",p.0)))).collect()
                 ).with_delta_policy(policy);
-                if hint.is_some(){need(checker.is_type(ty,limits.judgment_steps).is_proven())?;}
-                else{need(checker.is_proposition(ty,limits.judgment_steps).is_proven())?;}
+                if hint.is_some(){need(checker.is_type(ty,budget).is_proven())?;}
+                else{need(checker.is_proposition(ty,budget).is_proven())?;}
                 let expected=TypeValue::Term(checker.closure(ty,EnvFrame::empty()));
-                need(checker.check_formed(value,&expected,limits.judgment_steps).is_proven())?;
+                need(checker.check_formed(value,&expected,budget).is_proven())?;
                 let d=if let Some(h)=hint{ConstantDecl::definition(ps,ty,value,h)}
                 else{ConstantDecl::theorem(ps,ty)};
                 env=env.extend(name,d).ok()?;

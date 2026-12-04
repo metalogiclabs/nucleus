@@ -1,0 +1,297 @@
+{
+  "candidate_src_tree": "00d6b90db68cfb713bb33756116f9fc0ba05be20",
+  "changed_runtime_files": [
+    "src/renovation/nullary.rs",
+    "src/renovation/nullary/composite.rs",
+    "src/renovation/nullary/parametric.rs"
+  ],
+  "cohorts": {
+    "controls": {
+      "cases": 41,
+      "changes": [],
+      "verdicts": {
+        "0": 13,
+        "1": 5,
+        "2": 23
+      }
+    },
+    "current": {
+      "cases": 356,
+      "changes": [
+        "perf/proj-app-lazy-delta",
+        "perf/proj-applied-struct",
+        "perf/proj-cheap-struct",
+        "perf/proj-lazy-struct",
+        "perf/proj-stuck-struct",
+        "perf/unfold-before-literal",
+        "perf/unfold-before-literal-fallback"
+      ],
+      "verdicts": {
+        "0": 145,
+        "1": 61,
+        "2": 150
+      }
+    },
+    "latest": {
+      "cases": 371,
+      "changes": [
+        "perf/proj-app-lazy-delta",
+        "perf/proj-applied-struct",
+        "perf/proj-cheap-struct",
+        "perf/proj-lazy-struct",
+        "perf/proj-stuck-struct",
+        "perf/unfold-before-literal",
+        "perf/unfold-before-literal-fallback"
+      ],
+      "verdicts": {
+        "0": 157,
+        "1": 84,
+        "2": 130
+      }
+    },
+    "migrated": {
+      "cases": 371,
+      "changes": [
+        "perf/proj-app-lazy-delta",
+        "perf/proj-applied-struct",
+        "perf/proj-cheap-struct",
+        "perf/proj-lazy-struct",
+        "perf/proj-stuck-struct",
+        "perf/unfold-before-literal",
+        "perf/unfold-before-literal-fallback"
+      ],
+      "verdicts": {
+        "0": 145,
+        "1": 72,
+        "2": 154
+      }
+    },
+    "preview": {
+      "cases": 356,
+      "changes": [
+        "perf/proj-app-lazy-delta",
+        "perf/proj-applied-struct",
+        "perf/proj-cheap-struct",
+        "perf/proj-lazy-struct",
+        "perf/proj-stuck-struct",
+        "perf/unfold-before-literal",
+        "perf/unfold-before-literal-fallback"
+      ],
+      "verdicts": {
+        "0": 157,
+        "1": 73,
+        "2": 126
+      }
+    },
+    "prior": {
+      "cases": 356,
+      "changes": [],
+      "verdicts": {
+        "0": 84,
+        "1": 59,
+        "2": 213
+      }
+    },
+    "protected": {
+      "cases": 39,
+      "changes": [],
+      "verdicts": {
+        "0": 15,
+        "1": 23,
+        "2": 1
+      }
+    },
+    "receiver": {
+      "cases": 8,
+      "changes": [],
+      "verdicts": {
+        "0": 4,
+        "1": 1,
+        "2": 3
+      }
+    },
+    "sort-identity": {
+      "cases": 6,
+      "changes": [],
+      "verdicts": {
+        "0": 2,
+        "1": 2,
+        "2": 2
+      }
+    }
+  },
+  "new_controls": [
+    {
+      "name": "original",
+      "result": 0,
+      "sha256": "ff0e61e286df76ad2bd20b1993e3b3686142809a675c1c2c1bd5d9e9feb0ed06"
+    },
+    {
+      "name": "renamed",
+      "result": 0,
+      "sha256": "0c0d59b4ec70dee1ee255b3c4c8a4492de8d9f1a364e2e6d05f53e90c0d68c29"
+    },
+    {
+      "name": "arity",
+      "result": 1,
+      "sha256": "ba4e710819b64bcd314770047a79093563789526428e5c74e0dd9d9a4c80517d"
+    },
+    {
+      "name": "universe",
+      "result": 2,
+      "sha256": "084d8a17f8332f15fa0d30dc91fd11bb8818e33f91838c86a51417f17031507c"
+    },
+    {
+      "name": "body",
+      "result": 2,
+      "sha256": "d24501747df713bb391dcad16e741467e8acdfc9505fbac599b8c99ab34e392a"
+    },
+    {
+      "name": "rule",
+      "result": 1,
+      "sha256": "4aafedc4339b9c7dd817c9ddf2b16fd1b0615435a56f06f0dfa6508fa0cfa8b8"
+    }
+  ],
+  "original_commit": "578697991a903ab78d344aa71165d465bef3c3d7",
+  "original_src_tree": "362242c265ee2b1758645c78ad141ad78bf6f8c2",
+  "parent_manifest_sha256": "85d864ae92498bfa54807504f705e251318ce43d2f6a222a858ad6aafac96393",
+  "python_tests": 27,
+  "qualification_artifact": "sort-identity-qualification",
+  "qualification_artifact_id": 15817544210,
+  "qualification_artifact_sha256": "71cfb520813d1b4b71e455e405b87948005a28b1681a45e29115f5cae67881f1",
+  "qualification_binary_sha256": "6aaabd8e6c84749bf6ee8724a0a5c5fa6228e731207e94896403eb17e7d5dd32",
+  "qualification_boundary": "371 portable migrated cases plus four overlapping archived cohorts, protected pairs and declared controls. Descriptor declines preserved. No full Mathlib claim.",
+  "qualification_harness": "785c377fb469800ae20243b821c2a19731f12526",
+  "qualification_run": "https://github.com/metalogiclabs/nucleus/actions/runs/47285344383",
+  "runtime_files": {
+    "Cargo.lock": {
+      "git_blob": "7ff1b6917d801bbb3f9f54f256f95d6059d10ed0",
+      "sha256": "3dc517a448863bac6588ad65c73f7e5679fd84d642394453330ac1dd6151c22c"
+    },
+    "Cargo.toml": {
+      "git_blob": "262e8586b9ca21f480aef057b15d16723ddf471c",
+      "sha256": "5a448ecdebcb3e4a65977885f4f950b209dc8a544656e1cad3c1f57bd5560955"
+    },
+    "arena-flags.json": {
+      "git_blob": "1aeb2cab519c1afb51b2946d630dcdc67e201614",
+      "sha256": "ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c"
+    },
+    "arena.py": {
+      "git_blob": "ba7f0ffeb9da8d3b5990fcb44cdf622a343b628e",
+      "sha256": "25206f72cb434493f0d924836d22f5f9fdcc24405a1ca50c09101eeff4a8ff41"
+    },
+    "src/capability.rs": {
+      "git_blob": "193ff62e6b9628e79c8871d92915db17e2425efb",
+      "sha256": "465c7b8f6a8e23f7e6900320aebb356f2f6291795a5923565685022e3d730953"
+    },
+    "src/checker.rs": {
+      "git_blob": "fdc01a79dc9fd01fe64e7d3c9a172e17fee6c29d",
+      "sha256": "08ab0466bdefb4a10b0c49bb0b5ab0d3efbbbdb3c95895bc99427b5276ad22a9"
+    },
+    "src/convert.rs": {
+      "git_blob": "15aac62f4aa1e16f5e783752089d9f519ebaed40",
+      "sha256": "a888f3aa78132fb6f35048f2785b21e32cad2c93ee8e58292b69a49ed19423c4"
+    },
+    "src/diagnostics.rs": {
+      "git_blob": "f090cf597ba2a96134a08ec8d98233751e238b87",
+      "sha256": "2d94c257aa27566aaa6dbdd45a9b5f7beed41e4eda054176b026116c6cfedfdc"
+    },
+    "src/environment.rs": {
+      "git_blob": "0ccc6763dee82123112aa3f2ef9d92a66bcc31db",
+      "sha256": "05fc0f51a7715f1efb81d8642761132639f348fb68a979036d6493c528cde5fd"
+    },
+    "src/id.rs": {
+      "git_blob": "a0dc21397aa67e592e5a388cb475f845ac4393cd",
+      "sha256": "79f7d6e2c32b0f50a391d197e4eee32dc0bf9bc4ec96d27a1e31eed833dd215b"
+    },
+    "src/indexed_prop.rs": {
+      "git_blob": "c04710139f32f7fac83d1a9216ca906cd10682a9",
+      "sha256": "ab9f35c77c8c285e12f60bca2b50d40faa8ae1673e1a6bfb300f00e1fd683e76"
+    },
+    "src/inductive.rs": {
+      "git_blob": "95dce73d54f2c223a0ca1d327169d93d569a6fa1",
+      "sha256": "f8111184a6c4a37ebfa362679d4c79d2a9f3297c41fd524cc45b71ca7b39e1dd"
+    },
+    "src/judgment.rs": {
+      "git_blob": "4a3f8cf452e57c92ba11504e8e257ffff068c8c6",
+      "sha256": "41714ffe0ba04ae42a1329f0a083f632eec6ae3102d1cc9e0c7ab3ca8c082f6d"
+    },
+    "src/level.rs": {
+      "git_blob": "c441125173bc4e0f2036669d57dc8c66929ff684",
+      "sha256": "6a4d15b276f1cb7dd3f44d462b2f7ab2325d25f78b38a7086f3c86ff93de3df9"
+    },
+    "src/lib.rs": {
+      "git_blob": "1a53696efc472dcd27822c9591aea6787a308809",
+      "sha256": "b47ca53ad64af7a1b107c24467bc6bc8f789f41e1a50c1b99a5f371fe8c55a37"
+    },
+    "src/machine.rs": {
+      "git_blob": "917191029b57f37c6a61fcc0d42cdb3fd3bce915",
+      "sha256": "1b44976726067dbe708fb616d4b2fbbe373ab0a509b4342bc1586412c561a10e"
+    },
+    "src/main.rs": {
+      "git_blob": "68162be0954848e163f3ab672c822ff5c386e5e3",
+      "sha256": "f91aff65ae0397b5a99cd657260d6ba6097af201dbf7d31d5baca8e17d51f565"
+    },
+    "src/nat.rs": {
+      "git_blob": "493c28305a6043ae78749aa17245d17ea9fb9259",
+      "sha256": "b1767ff422548733e756056e2470771bfa9eed2bcbb71082e8d494cfa1869b88"
+    },
+    "src/parser.rs": {
+      "git_blob": "00faddb1f93404861e3704b4e841fb0f8d4e162c",
+      "sha256": "20c9580509a77e520c00299c30fcc3e384aa0c9330c26f93c482702bfc3fdf65"
+    },
+    "src/renovation.rs": {
+      "git_blob": "157acb7aca75f2d71ea29a1af0ba5279d7119c1d",
+      "sha256": "6672fad8f65c01a5fe3edc4d2b8aa314a968778e573745b088f973d9d2459ebc"
+    },
+    "src/renovation/nullary.rs": {
+      "git_blob": "73bf04e65bded85ec7522cdac96fa232cd2c391a",
+      "sha256": "d592b4bddbbe5507c6beeea0ebd288ffacb22a0064e85d823a66505272d17312"
+    },
+    "src/renovation/nullary/composite.rs": {
+      "git_blob": "b2e1c45abfc6ed196c267b9c7d2635f1ea4fc7ee",
+      "sha256": "0d2485e799167d9a7849c62a072ba589c7794547c37d6f3b4b54ca3be64e4557"
+    },
+    "src/renovation/nullary/parametric.rs": {
+      "git_blob": "195865691ab6773426bdad21333d6d8a932624ad",
+      "sha256": "c3fd7a9d2c41760c64c34dcf2963837ae26beaa816466e88e3a125a2b2e3a5c8"
+    },
+    "src/renovation/nullary/parametric/projection.rs": {
+      "git_blob": "b02e1b25b5606834b35f37cf910e84c85233cd7b",
+      "sha256": "ec18bea32789732500427ff21c5511e035c15006397f0f5757fddf706131318b"
+    },
+    "src/renovation/semantic_names.rs": {
+      "git_blob": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "git_blob_sha": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "sha256": "43facefac17eeade396d16b9d7766505fa4885d37187196d387acd87c7bd4a2d"
+    },
+    "src/renovation/unique_json.rs": {
+      "git_blob": "baab1df557e4a5db441f730cbceb7b1067fe3ebf",
+      "sha256": "725ea98cbf44fec2821fe2dd305d563b401f5bf2e0a9af6de69f30fa4c8d2f7b"
+    },
+    "src/syntax.rs": {
+      "git_blob": "9fd875b3db4aa5f9e1ffa684781777be2ba92e91",
+      "sha256": "6ba86a3b6820d9739f8cb5ad1ede3906f456cf2a16119d712a85795cda376116"
+    },
+    "src/typecheck.rs": {
+      "git_blob": "b1b1964d5b519cfd4475735f9fa7f5f8b13ec5d7",
+      "sha256": "c3a3981f9dda6072e8d50c64dcf81924df6ef1eb7dc9c8cf46e641f3e0497ec9"
+    },
+    "src/value.rs": {
+      "git_blob": "1d70c62a9734f9d2bc581ad8b454f62358623244",
+      "sha256": "cb9629b77dd823870594923b07a000f2f363014486c0ec4bcec60387fde0aef1"
+    },
+    "src/verdict.rs": {
+      "git_blob": "b7068fd72566be773e5175dea105811754bdb4e4",
+      "sha256": "e2154540cb78dee760db6800999d6d134bec90ae6c03a0a1bd297efb0eb5885c"
+    }
+  },
+  "rust_tests": {
+    "ignored": 17,
+    "passed": 377
+  },
+  "source_base_commit": "7f9cb2e644b9abd73dd5a5fbbb562c5b208241ea",
+  "status": "WARRANTED_BOUNDED",
+  "supported_shape": "Transparent one-universe identity on Sort u applied to Sort v at succ v; ordinary stages after first use are limited to 768 judgement steps.",
+  "violations": 0
+}
