@@ -6109,7 +6109,28 @@ impl<'a> TypeChecker<'a> {
         let mut fields=ty.spine.clone();
         for index in 0..rule.num_fields{
             let projection=Neutral{head:NeutralHead::Projection{type_name:*family,index,structure:Box::new(target.clone())},spine:Vec::new()};
-            fields.push(Closure::new(carrier,EnvFrame::empty().extend_neutral(projection)));
+            // The certified constructor telescope types each reconstructed
+            // projection under this exact context. Preserve that evidence on
+            // the value carrier so later proof irrelevance can check its type.
+            let field_type = match spec.field_types.get(index)? {
+                ProjectionFieldType::Parameter(parameter) =>
+                    TypeValue::Term(ty.spine.get(*parameter)?.clone()),
+                ProjectionFieldType::Derived(expression) => {
+                    let declaration = self.environment.get(*family)?;
+                    if declaration.level_params.len() != family_levels.len() { return None }
+                    let mut field_frame = EnvFrame::empty();
+                    for field in &fields { field_frame = field_frame.extend(field.clone()); }
+                    TypeValue::Term(Closure::with_levels(
+                        *expression, field_frame, LevelSubstitution::new(
+                            declaration.level_params.iter().copied()
+                                .zip(family_levels.iter().cloned()).collect(),
+                        ),
+                    ))
+                }
+            };
+            let frame = EnvFrame::empty().extend_neutral(projection);
+            self.retain_checked_elimination(&frame, field_type, context);
+            fields.push(Closure::new(carrier,frame));
         }
         let ctor=Neutral{head:NeutralHead::Const{name:rule.constructor,levels:family_levels.clone()},spine:fields};
         let mut expanded=source.clone();
