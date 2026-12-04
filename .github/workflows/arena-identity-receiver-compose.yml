@@ -1,0 +1,104 @@
+name: Arena receiver and declaration identity composition
+on:
+  push:
+    branches: [research/arena-identity-receiver-composition-20261205]
+    paths: ['.github/workflows/arena-identity-receiver-compose.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Recover exact Arena inputs and recorded results
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qualification /tmp/corpus /tmp/baseline/target/release
+          git rev-parse HEAD > /tmp/qualification/harness.txt
+          git rev-parse HEAD:src > /tmp/qualification/parent-tree.txt
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15821818961/zip > /tmp/corpus.zip
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15822960235/zip > /tmp/results.zip
+          echo '1415c50a1391c1736c15f62e65419ec34c520c142acc0e062f1fea61616741e7  /tmp/corpus.zip' | sha256sum -c -
+          echo 'f542ef0e4d16712e5e2f805b67b4c02fcf060d911a01ccc7ea87b26c64b94c8a  /tmp/results.zip' | sha256sum -c -
+          unzip -p /tmp/corpus.zip lean-arena-tests.tar.gz > /tmp/corpus.tar.gz
+          tar --no-same-owner -xzf /tmp/corpus.tar.gz -C /tmp/corpus
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/baseline/
+          cp target/release/metatron-kernel /tmp/baseline/target/release/
+          sha256sum /tmp/baseline/target/release/metatron-kernel > /tmp/qualification/baseline.sha256
+      - name: Compose exact verified patch with separately qualified receiver profile
+        run: |
+          set -euo pipefail
+          gh api repos/metalogiclabs/nucleus/actions/artifacts/15896634385/zip > /tmp/identity.zip
+          echo '6371fd8edfae22e4cba58f19564d70c1f5d0c8427edec401c024261f390eea33  /tmp/identity.zip' | sha256sum -c -
+          unzip -p /tmp/identity.zip candidate.patch > /tmp/qualification/candidate.patch
+          git apply --check /tmp/qualification/candidate.patch
+          git apply /tmp/qualification/candidate.patch
+          test "$(git hash-object arena.py | cut -c1-7)" = 537cd19
+          test "$(git hash-object src/renovation/nullary/mutual.rs | cut -c1-7)" = 31550cf
+          test "$(git hash-object tests/native32_mutual.rs | cut -c1-7)" = 049a729
+          git add arena.py src/renovation/nullary/mutual.rs tests/native32_mutual.rs
+          git write-tree > /tmp/qualification/composed-tree.txt
+          git rev-parse "$(cat /tmp/qualification/composed-tree.txt):src" > /tmp/qualification/composed-src-tree.txt
+          python3 -m py_compile arena.py
+          cargo build --locked --release --features diagnostics
+          sha256sum target/release/metatron-kernel > /tmp/qualification/candidate.sha256
+          tar -czf /tmp/qualification/composed-runtime.tar.gz src arena.py arena-flags.json Cargo.toml Cargo.lock tests/native32_mutual.rs
+          python3 scripts/test.py > /tmp/qualification/rust-tests.log 2>&1
+          python3 -m unittest discover -s tests_py > /tmp/qualification/python-tests.log 2>&1
+          tail -n 12 /tmp/qualification/rust-tests.log
+          tail -n 5 /tmp/qualification/python-tests.log
+      - name: Replay entire downloadable cohort and enforce prior verdict preservation
+        run: |
+          python3 - <<'PY'
+          import collections,hashlib,json,os,pathlib,subprocess,zipfile,concurrent.futures
+          root=pathlib.Path('/tmp/corpus')
+          out=pathlib.Path('/tmp/qualification')
+          previous={}
+          with zipfile.ZipFile('/tmp/results.zip') as z:
+              for n in z.namelist():
+                  if n.endswith('.json'):
+                      r=json.loads(z.read(n))
+                      previous[r['test']]=r
+          paths=sorted(root.rglob('*.ndjson'))
+          assert len(paths)==371,len(paths)
+          def invoke(launcher,data):
+              try:
+                  p=subprocess.run(['python3',launcher],input=data,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace')[-1000:]
+              except subprocess.TimeoutExpired:return 124,'timeout'
+          def check(p):
+              rel=p.relative_to(root)
+              name='/'.join(rel.parts[1:]).removesuffix('.ndjson')
+              expected={'good':0,'bad':1}[rel.parts[0]]
+              raw=p.read_bytes()
+              a,at=invoke('/tmp/baseline/arena.py',raw)
+              b,bt=invoke('arena.py',raw)
+              row=dict(name=name,expected=expected,parent=a,candidate=b,sha256=hashlib.sha256(raw).hexdigest(),parent_stderr=at,candidate_stderr=bt,registered=previous.get(name,{}).get('exit_code'))
+              return row
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+              rows=list(pool.map(check,paths))
+          errors=[r for r in rows if r['parent'] not in [0,1,2] or r['candidate'] not in [0,1,2]]
+          wrong=[r for r in rows if r['candidate'] in [0,1] and r['candidate']!=r['expected']]
+          lost=[r for r in rows if r['parent'] in [0,1] and r['candidate']!=r['parent']]
+          gains=[r for r in rows if r['parent']==2 and r['candidate']==r['expected']]
+          report=dict(parent=dict(collections.Counter(r['parent'] for r in rows)),candidate=dict(collections.Counter(r['candidate'] for r in rows)),gains=gains,wrong=wrong,lost=lost,errors=errors,rows=rows)
+          (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+          print('SUMMARY',json.dumps({k:v for k,v in report.items() if k!='rows'}),flush=True)
+          assert not wrong and not lost and not errors
+          assert len(gains)>=6,'composition lost separately established declaration-identity gains'
+          PY
+      - name: Retain source and raw verdict evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arena-identity-receiver-composition
+          path: /tmp/qualification
