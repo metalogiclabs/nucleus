@@ -113,13 +113,40 @@ fn from_level(t:&Tables,id:usize,fuel:&mut Budget,depth:usize)->Option<U>{
     };
     Some(Rc::new(u))
 }
+// Register only a transparent definition with the exact type and body of
+// the identity on Sort u. The ordinary stage still checks this definition
+// before any later family certificate can be installed.
+pub(super) fn is_sort_identity(t: &Tables, declaration: &Value) -> Option<bool> {
+    let parameters = numbers(declaration, "levelParams")?;
+    let [parameter] = parameters.as_slice() else { return Some(false) };
+    let Expr::Pi(domain, result) = t.exprs.get(num(declaration, "type")?)? else { return Some(false) };
+    let Expr::Lam(binder, body) = t.exprs.get(num(declaration, "value")?)? else { return Some(false) };
+    let Expr::Sort(level) = t.exprs.get(*domain)? else { return Some(false) };
+    Some(domain == result && domain == binder
+        && matches!(t.levels.get(*level), Some(Level::Param(p)) if p == parameter)
+        && matches!(t.exprs.get(*body), Some(Expr::BVar(0))))
+}
+
+fn identity_sort_argument(t: &Tables, function: usize, argument: usize) -> Option<usize> {
+    let Expr::Const(name, levels) = t.exprs.get(function)? else { return None };
+    let [universe] = levels.as_slice() else { return None };
+    let Expr::Sort(level) = t.exprs.get(argument)? else { return None };
+    // Sort v has type Sort (succ v). Check the actual instantiation before
+    // contracting the application. Every retained universe stays in scope.
+    (t.sort_identities.contains(name)
+        && matches!(t.levels.get(*universe), Some(Level::Succ(v)) if v == level)).then_some(*level)
+}
+
 fn from_expr(t:&Tables,id:usize,fuel:&mut Budget,depth:usize)->Option<T>{
     fuel.spend(depth)?;
     let e=match t.exprs.get(id)?{
         Expr::BVar(n)=>Term::V(*n),
         Expr::Sort(n)=>Term::S(from_level(t,*n,fuel,depth+1)?),
         Expr::Const(n,us)=>Term::C(*n,us.iter().map(|&u|from_level(t,u,fuel,depth+1)).collect::<Option<Vec<_>>>()?),
-        Expr::App(a,b)=>Term::A(from_expr(t,*a,fuel,depth+1)?,from_expr(t,*b,fuel,depth+1)?),
+        Expr::App(a,b)=>match identity_sort_argument(t,*a,*b){
+            Some(level)=>{ t.used_sort_identity.set(true); Term::S(from_level(t,level,fuel,depth+1)?) },
+            None=>Term::A(from_expr(t,*a,fuel,depth+1)?,from_expr(t,*b,fuel,depth+1)?),
+        },
         Expr::Pi(a,b)=>Term::P(from_expr(t,*a,fuel,depth+1)?,from_expr(t,*b,fuel,depth+1)?),
         Expr::Lam(a,b)=>Term::L(from_expr(t,*a,fuel,depth+1)?,from_expr(t,*b,fuel,depth+1)?),
         Expr::Proj(n,i,s)=>Term::Proj(*n,*i,from_expr(t,*s,fuel,depth+1)?),
