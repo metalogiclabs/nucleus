@@ -1,0 +1,529 @@
+{
+  "added_runtime_files": [
+    "src/renovation/nullary/mutual.rs"
+  ],
+  "arena_tar_sha256": "bab6be3604d3432d861d017774b40353aaf7f5980f984da38d329c2314e5979e",
+  "changed_runtime_files": [
+    "src/renovation.rs",
+    "src/renovation/nullary.rs",
+    "src/renovation/nullary/mutual.rs"
+  ],
+  "downloadable_arena_gain": {
+    "arena_lean_exit": 0,
+    "candidate": 0,
+    "corrected_lean_exit": 0,
+    "group": "arena",
+    "name": "good/renovation/030_LMutB.ndjson",
+    "oracle": 0,
+    "parent": 2,
+    "sha256": "525353b15a9ceb4db855f06ea8ba2f8b490d56192f944cfaec484a589fa98b40"
+  },
+  "exit_codes": {
+    "0": "ACCEPT",
+    "1": "REJECT",
+    "2": "UNKNOWN"
+  },
+  "fresh_native_and_mutual_cases": [
+    {
+      "candidate": 1,
+      "eta": true,
+      "input": "corrected/recpair-toggle-MB.ndjson",
+      "native": 1,
+      "parent": 1,
+      "sha256": "76925b2baa9d9aa431621fa5a739744dc26852e101eef89ede43d51e5a03a5cc"
+    },
+    {
+      "candidate": 1,
+      "eta": true,
+      "input": "corrected/recpair-toggle-MA.ndjson",
+      "native": 1,
+      "parent": 1,
+      "sha256": "4d830d6f6665b0f71c9b074ca1ed2f41037f03e195b15925f8368939c0fc120b"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "corrected/recpair.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "c710c127113207f4acd71b9a70c66b6c0f936f6cfecb4a73f766fb6e22f07ca4"
+    },
+    {
+      "candidate": 2,
+      "eta": true,
+      "input": "corrected/pair-toggle-PB.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "0776a7f96e5f8601a31bf7130ca27b5915ca66e4147c270e5cc4cacd872bd992"
+    },
+    {
+      "candidate": 2,
+      "eta": true,
+      "input": "corrected/pair-toggle-PA.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "f7765b41b37c657b264762f02cae4bd3a62a5eaa31ecb0595e45793abd399578"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "corrected/pair.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "baaecf51340c9e0ea010bbc8c4508066dbb0c6776623318923189ff939d2f803"
+    },
+    {
+      "candidate": 1,
+      "eta": true,
+      "input": "arena/recpair-toggle-MB.ndjson",
+      "native": 1,
+      "parent": 1,
+      "sha256": "0752014041bb6ccc4d8f009026db5f9d41bca9c5249552428d6b79b634635ec2"
+    },
+    {
+      "candidate": 1,
+      "eta": true,
+      "input": "arena/recpair-toggle-MA.ndjson",
+      "native": 1,
+      "parent": 1,
+      "sha256": "9fb7b84acd07e7fd26d143474e6e431a4571da4def376b52effc9e59c2bf208a"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "arena/recpair.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "8b816b06dd5527e8d638a2c0d1d7c10576d06175ce6e4f854e024a4464617a4a"
+    },
+    {
+      "candidate": 2,
+      "eta": true,
+      "input": "arena/pair-toggle-PB.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "0ba2120ee425f1d2a819cc43d07490fb5ac8899764679e6ce868997d20f964d4"
+    },
+    {
+      "candidate": 2,
+      "eta": true,
+      "input": "arena/pair-toggle-PA.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "6cbe5db2a3b37fe1622201ed6acd2b6585900318ac91dd46bb064320d96c9b36"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "arena/pair-both-off.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "21ead5b4b06b368ce7c7fc0c68500e03217c139779be9985180b8e3aac2f1ca3"
+    },
+    {
+      "candidate": 2,
+      "eta": true,
+      "input": "arena/pair.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "6180e871850bf544f8378c2e6291625d8cd9f3f6fe20e8b17d7ff9da65d3b3c1"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "nuc-mut/cycle.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "92ac220d8762c0237862c9a6c617f98f714291dc15edba1e246aea8afd8945fc"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "nuc-mut/enum.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "8aadc1578f81786d45a2750f3d74d3a42af6deede0e668c6215b169309e37a46"
+    },
+    {
+      "candidate": 0,
+      "eta": false,
+      "input": "nuc-mut/forest.ndjson",
+      "native": 0,
+      "parent": 2,
+      "sha256": "afcba810fccef18b57869b71d41fe9ad3a48ce197131a9fb9273d546d375ca2e"
+    }
+  ],
+  "historical_replay": {
+    "archive_sha256": {
+      "frontier": "d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06",
+      "gold": "79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7",
+      "paired": "58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75",
+      "recursion": "5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c"
+    },
+    "by_cohort": {
+      "controls": {
+        "0 to 0": 13,
+        "1 to 1": 5,
+        "2 to 2": 23
+      },
+      "current": {
+        "0 to 0": 145,
+        "1 to 1": 61,
+        "2 to 0": 1,
+        "2 to 2": 149
+      },
+      "latest": {
+        "0 to 0": 157,
+        "1 to 1": 84,
+        "2 to 0": 1,
+        "2 to 2": 129
+      },
+      "preview": {
+        "0 to 0": 157,
+        "1 to 1": 73,
+        "2 to 0": 1,
+        "2 to 2": 125
+      },
+      "prior": {
+        "0 to 0": 84,
+        "1 to 1": 59,
+        "2 to 0": 1,
+        "2 to 2": 212
+      },
+      "protected": {
+        "0 to 0": 15,
+        "1 to 1": 23,
+        "2 to 2": 1
+      },
+      "receiver": {
+        "0 to 0": 4,
+        "1 to 1": 1,
+        "2 to 2": 3
+      }
+    },
+    "changes": [
+      {
+        "before": 2,
+        "candidate": 0,
+        "cohort": "latest",
+        "expected": "accept",
+        "name": "renovation/030_LMutB",
+        "parent": 2,
+        "sha256": "bcac1eb8ffb4c85ca9fc24b3c532b766a223056ba53f614ceb0d10c7eb256161"
+      },
+      {
+        "before": 2,
+        "candidate": 0,
+        "cohort": "preview",
+        "expected": "accept",
+        "name": "renovation/030_LMutB",
+        "parent": 2,
+        "sha256": "bcac1eb8ffb4c85ca9fc24b3c532b766a223056ba53f614ceb0d10c7eb256161"
+      },
+      {
+        "before": 2,
+        "candidate": 0,
+        "cohort": "current",
+        "expected": "accept",
+        "name": "renovation/030_LMutB",
+        "parent": 2,
+        "sha256": "9c208a732e2ebb2f7638e33f9331edb54be81f55517accc9ef32f28e70060404"
+      },
+      {
+        "before": 2,
+        "candidate": 0,
+        "cohort": "prior",
+        "expected": "accept",
+        "name": "renovation/030_LMutB",
+        "parent": 2,
+        "sha256": "1579ce42b9908061bf82d1f90d9f955a0c32f52ee30b0d07475cae4006766cff"
+      }
+    ],
+    "native_checks": [
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "cohort": "latest",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "bcac1eb8ffb4c85ca9fc24b3c532b766a223056ba53f614ceb0d10c7eb256161"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "cohort": "latest",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "bcac1eb8ffb4c85ca9fc24b3c532b766a223056ba53f614ceb0d10c7eb256161"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "cohort": "preview",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "bcac1eb8ffb4c85ca9fc24b3c532b766a223056ba53f614ceb0d10c7eb256161"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "cohort": "preview",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "bcac1eb8ffb4c85ca9fc24b3c532b766a223056ba53f614ceb0d10c7eb256161"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "cohort": "current",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "9c208a732e2ebb2f7638e33f9331edb54be81f55517accc9ef32f28e70060404"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "cohort": "current",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "9c208a732e2ebb2f7638e33f9331edb54be81f55517accc9ef32f28e70060404"
+      },
+      {
+        "checker": "/tmp/nucleus-dec5-tools/arena/bin/leanchecker",
+        "cohort": "prior",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "1579ce42b9908061bf82d1f90d9f955a0c32f52ee30b0d07475cae4006766cff"
+      },
+      {
+        "checker": "/home/agent/nucleus-prtool/bin/leanchecker",
+        "cohort": "prior",
+        "exit": 0,
+        "message": "Lean default kernel accepts the solution\n",
+        "sha256": "1579ce42b9908061bf82d1f90d9f955a0c32f52ee30b0d07475cae4006766cff"
+      }
+    ],
+    "rows": 1527,
+    "unique_inputs": 1089
+  },
+  "lean_kernel_source": "https://github.com/leanprover/lean4/blob/693d58d37e346281be6a61fd61268fe3f677cee5/src/kernel/inductive.cpp#L580-L605",
+  "lean_producers": {
+    "arena": "Lean (version 4.38.0-nightly-2026-12-03, x86_64-unknown-linux-gnu, commit 3158840ce555275ad679a47fd224d887b45d3d88, Release)",
+    "corrected": "Lean (version 4.38.0-pre, x86_64-unknown-linux-gnu, commit 693d58d37e346281be6a61fd61268fe3f677cee5, Release)"
+  },
+  "local_release_profile": "Rust 1.99.1; diagnostics; opt-level 1, 32 codegen units, LTO off for local replay.",
+  "matrix_residual": "Five native-accepted eta-enabled nonrecursive mutual exports deliberately remain UNKNOWN. Four recursive eta-enabled controls are rejected. Every one of the 96 projection rows keeps its verdict. Performance on #16973 remains unknown.",
+  "minimized_recursive_source": "mutual\n  inductive L where\n    | step (r : R)\n  inductive R where\n    | step (l : L)\nend\n",
+  "original_commit": "578697991a903ab78d344aa71165d465bef3c3d7",
+  "original_src_tree": "362242c265ee2b1758645c78ad141ad78bf6f8c2",
+  "parent_manifest_sha256": "f48cf00eaa30eb3741d12cb735a558fd85f50e3ab5f2dd440a385a9f2430e3ae",
+  "python_tests": 27,
+  "qualification_binary_sha256": "9a249d38314d13e51df78f0399d249478a7b29b39c7209438710a7f3d8ad9044",
+  "recursor_controls": [
+    {
+      "candidate": 0,
+      "name": "reverse-recursor-order",
+      "native": 0,
+      "sha256": "7313a4e5fd0b7a2d7c6d3d97dea957139888b5a7e8e2d392213f237e79defe2a"
+    },
+    {
+      "candidate": 2,
+      "name": "wrong-minor-0",
+      "native": 1,
+      "sha256": "a5c1d02e1c813478ed91197357806f96d1bd9c4d6da285dd0185cee6b0dd4fde"
+    },
+    {
+      "candidate": 2,
+      "name": "other-recursor-type-0",
+      "native": 1,
+      "sha256": "d375c5d276eaeaa3158a4126a977f7d31117b11d6b9528dbe3c5a34ec524d52b"
+    },
+    {
+      "candidate": 2,
+      "name": "missing-rule-0",
+      "native": 1,
+      "sha256": "0822a09f29aad37c6044f330e0dc2578ae482e811aab8948a4b6d8592f292d3d"
+    },
+    {
+      "candidate": 2,
+      "name": "wrong-minor-1",
+      "native": 1,
+      "sha256": "1cbb026443939625d780667e9edc4a418687a05f07807c5ae3526ffe745a7546"
+    },
+    {
+      "candidate": 2,
+      "name": "other-recursor-type-1",
+      "native": 1,
+      "sha256": "329018be0d70ee3a1da88d667df7e4d6eedf60f73fd3e0e57a3b42dd2a90e924"
+    },
+    {
+      "candidate": 2,
+      "name": "missing-rule-1",
+      "native": 1,
+      "sha256": "fd58a8ba3ac595a4882edab15af6bc782c4be114c696e9947d5e56d0fb0d57a7"
+    }
+  ],
+  "runtime_files": {
+    "Cargo.lock": {
+      "git_blob": "7ff1b6917d801bbb3f9f54f256f95d6059d10ed0",
+      "sha256": "3dc517a448863bac6588ad65c73f7e5679fd84d642394453330ac1dd6151c22c"
+    },
+    "Cargo.toml": {
+      "git_blob": "262e8586b9ca21f480aef057b15d16723ddf471c",
+      "sha256": "5a448ecdebcb3e4a65977885f4f950b209dc8a544656e1cad3c1f57bd5560955"
+    },
+    "arena-flags.json": {
+      "git_blob": "1aeb2cab519c1afb51b2946d630dcdc67e201614",
+      "sha256": "ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c"
+    },
+    "arena.py": {
+      "git_blob": "ba7f0ffeb9da8d3b5990fcb44cdf622a343b628e",
+      "sha256": "25206f72cb434493f0d924836d22f5f9fdcc24405a1ca50c09101eeff4a8ff41"
+    },
+    "src/capability.rs": {
+      "git_blob": "193ff62e6b9628e79c8871d92915db17e2425efb",
+      "sha256": "465c7b8f6a8e23f7e6900320aebb356f2f6291795a5923565685022e3d730953"
+    },
+    "src/checker.rs": {
+      "git_blob": "fdc01a79dc9fd01fe64e7d3c9a172e17fee6c29d",
+      "sha256": "08ab0466bdefb4a10b0c49bb0b5ab0d3efbbbdb3c95895bc99427b5276ad22a9"
+    },
+    "src/convert.rs": {
+      "git_blob": "15aac62f4aa1e16f5e783752089d9f519ebaed40",
+      "sha256": "a888f3aa78132fb6f35048f2785b21e32cad2c93ee8e58292b69a49ed19423c4"
+    },
+    "src/diagnostics.rs": {
+      "git_blob": "f090cf597ba2a96134a08ec8d98233751e238b87",
+      "sha256": "2d94c257aa27566aaa6dbdd45a9b5f7beed41e4eda054176b026116c6cfedfdc"
+    },
+    "src/environment.rs": {
+      "git_blob": "0ccc6763dee82123112aa3f2ef9d92a66bcc31db",
+      "sha256": "05fc0f51a7715f1efb81d8642761132639f348fb68a979036d6493c528cde5fd"
+    },
+    "src/id.rs": {
+      "git_blob": "a0dc21397aa67e592e5a388cb475f845ac4393cd",
+      "sha256": "79f7d6e2c32b0f50a391d197e4eee32dc0bf9bc4ec96d27a1e31eed833dd215b"
+    },
+    "src/indexed_prop.rs": {
+      "git_blob": "c04710139f32f7fac83d1a9216ca906cd10682a9",
+      "sha256": "ab9f35c77c8c285e12f60bca2b50d40faa8ae1673e1a6bfb300f00e1fd683e76"
+    },
+    "src/inductive.rs": {
+      "git_blob": "95dce73d54f2c223a0ca1d327169d93d569a6fa1",
+      "sha256": "f8111184a6c4a37ebfa362679d4c79d2a9f3297c41fd524cc45b71ca7b39e1dd"
+    },
+    "src/judgment.rs": {
+      "git_blob": "4a3f8cf452e57c92ba11504e8e257ffff068c8c6",
+      "sha256": "41714ffe0ba04ae42a1329f0a083f632eec6ae3102d1cc9e0c7ab3ca8c082f6d"
+    },
+    "src/level.rs": {
+      "git_blob": "c441125173bc4e0f2036669d57dc8c66929ff684",
+      "sha256": "6a4d15b276f1cb7dd3f44d462b2f7ab2325d25f78b38a7086f3c86ff93de3df9"
+    },
+    "src/lib.rs": {
+      "git_blob": "1a53696efc472dcd27822c9591aea6787a308809",
+      "sha256": "b47ca53ad64af7a1b107c24467bc6bc8f789f41e1a50c1b99a5f371fe8c55a37"
+    },
+    "src/machine.rs": {
+      "git_blob": "917191029b57f37c6a61fcc0d42cdb3fd3bce915",
+      "sha256": "1b44976726067dbe708fb616d4b2fbbe373ab0a509b4342bc1586412c561a10e"
+    },
+    "src/main.rs": {
+      "git_blob": "68162be0954848e163f3ab672c822ff5c386e5e3",
+      "sha256": "f91aff65ae0397b5a99cd657260d6ba6097af201dbf7d31d5baca8e17d51f565"
+    },
+    "src/nat.rs": {
+      "git_blob": "493c28305a6043ae78749aa17245d17ea9fb9259",
+      "sha256": "b1767ff422548733e756056e2470771bfa9eed2bcbb71082e8d494cfa1869b88"
+    },
+    "src/parser.rs": {
+      "git_blob": "491bd9ca8e202be73f0995da8f327c38906c8201",
+      "sha256": "e423a8189a9b06fe0dedf776284c8b756c5973f532cae58e75f3d4ea10468e38"
+    },
+    "src/renovation.rs": {
+      "git_blob": "b7d6374f6a0b6b6d138e22955326921008f0db71",
+      "sha256": "6c557c36113676d477f11b87c645373ece4acbf6be3191d0473679fae06fed54"
+    },
+    "src/renovation/nullary.rs": {
+      "git_blob": "9242c4c4b5958843a90da7a7bff21bd02438d26e",
+      "sha256": "ab60220c2e476d6cdf76734bfe756dfec10e6b64252f550f0fc0a692790deafe"
+    },
+    "src/renovation/nullary/composite.rs": {
+      "git_blob": "15004f8f0cd233425ac1e78d724bb08be0c682ce",
+      "sha256": "7ca6edd9f0fa6a6f14b6afff726c0d013956a0b2919bce0160939989ab7cba15"
+    },
+    "src/renovation/nullary/mutual.rs": {
+      "git_blob": "f6da5477d761fca679b98a4a832ece7716bd3e62",
+      "sha256": "a53b489d946bd071460834678e2a08086d876a99e97d76b20b3879cf3e66bf63"
+    },
+    "src/renovation/nullary/parametric.rs": {
+      "git_blob": "195865691ab6773426bdad21333d6d8a932624ad",
+      "sha256": "c3fd7a9d2c41760c64c34dcf2963837ae26beaa816466e88e3a125a2b2e3a5c8"
+    },
+    "src/renovation/nullary/parametric/projection.rs": {
+      "git_blob": "b02e1b25b5606834b35f37cf910e84c85233cd7b",
+      "sha256": "ec18bea32789732500427ff21c5511e035c15006397f0f5757fddf706131318b"
+    },
+    "src/renovation/semantic_names.rs": {
+      "git_blob": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "git_blob_sha": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "sha256": "43facefac17eeade396d16b9d7766505fa4885d37187196d387acd87c7bd4a2d"
+    },
+    "src/renovation/unique_json.rs": {
+      "git_blob": "baab1df557e4a5db441f730cbceb7b1067fe3ebf",
+      "sha256": "725ea98cbf44fec2821fe2dd305d563b401f5bf2e0a9af6de69f30fa4c8d2f7b"
+    },
+    "src/syntax.rs": {
+      "git_blob": "9fd875b3db4aa5f9e1ffa684781777be2ba92e91",
+      "sha256": "6ba86a3b6820d9739f8cb5ad1ede3906f456cf2a16119d712a85795cda376116"
+    },
+    "src/typecheck.rs": {
+      "git_blob": "b1b1964d5b519cfd4475735f9fa7f5f8b13ec5d7",
+      "sha256": "c3a3981f9dda6072e8d50c64dcf81924df6ef1eb7dc9c8cf46e641f3e0497ec9"
+    },
+    "src/value.rs": {
+      "git_blob": "1d70c62a9734f9d2bc581ad8b454f62358623244",
+      "sha256": "cb9629b77dd823870594923b07a000f2f363014486c0ec4bcec60387fde0aef1"
+    },
+    "src/verdict.rs": {
+      "git_blob": "b7068fd72566be773e5175dea105811754bdb4e4",
+      "sha256": "e2154540cb78dee760db6800999d6d134bec90ae6c03a0a1bd297efb0eb5885c"
+    }
+  },
+  "rust_tests": {
+    "ignored": 17,
+    "passed": 383
+  },
+  "scope": "Standalone native NDJSON 3.2 block, two monomorphic Type families, 2\u20138 leaf or unary cross-recursive constructors, eta disabled, large elimination. Every recursor signature and computation rule is reconstructed. No subsequent declarations admitted by this route.",
+  "source_base_commit": "a6a72fa10a9c63dd785bcdfc23db2432b8c9b9be",
+  "status": "WARRANTED_BOUNDED",
+  "verdict_counts_by_cohort": {
+    "alias": {
+      "0 to 0": 16,
+      "1 to 1": 8
+    },
+    "arena": {
+      "0 to 0": 152,
+      "1 to 1": 72,
+      "2 to 0": 1,
+      "2 to 2": 146
+    },
+    "fixture": {
+      "0 to 0": 93,
+      "1 to 1": 83,
+      "2 to 0": 2,
+      "2 to 2": 43
+    },
+    "fresh": {
+      "2 to 0": 1
+    },
+    "matrix": {
+      "0 to 0": 50,
+      "1 to 1": 52,
+      "2 to 0": 4,
+      "2 to 2": 5
+    },
+    "minimal": {
+      "0 to 0": 4,
+      "1 to 1": 2
+    },
+    "native_context": {
+      "0 to 0": 5,
+      "2 to 2": 1
+    }
+  }
+}

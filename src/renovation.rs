@@ -358,7 +358,7 @@ fn check_inner<R: BufRead>(reader: R, verified_header: bool, native_meta:Option<
         }
     }
     // Whole-export admission remains unchanged, including strict table checks.
-    if whole_export.as_ref().is_some_and(|rows| nullary::admits(rows)) {
+    if whole_export.as_ref().is_some_and(|rows| nullary::admits(rows,native_meta.is_some())) {
         Ok(Outcome::AcceptReconstructed)
     } else if let Some(outcome) = whole_export.as_ref().and_then(|rows| nullary::projection_outcome(rows)) {
         Ok(outcome)
