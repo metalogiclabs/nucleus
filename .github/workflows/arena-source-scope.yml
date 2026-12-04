@@ -1,0 +1,100 @@
+name: Arena source-scope qualification
+on:
+  push:
+    branches: [research/arena-source-scope-qualification-20261205]
+    paths: ['.github/workflows/arena-source-scope.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Recover exact Arena inputs and recorded results
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qualification /tmp/corpus /tmp/baseline/target/release
+          git rev-parse HEAD > /tmp/qualification/harness.txt
+          git rev-parse HEAD:src > /tmp/qualification/parent-tree.txt
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15821818961/zip > /tmp/corpus.zip
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15822960235/zip > /tmp/results.zip
+          echo '1415c50a1391c1736c15f62e65419ec34c520c142acc0e062f1fea61616741e7  /tmp/corpus.zip' | sha256sum -c -
+          echo 'f542ef0e4d16712e5e2f805b67b4c02fcf060d911a01ccc7ea87b26c64b94c8a  /tmp/results.zip' | sha256sum -c -
+          unzip -p /tmp/corpus.zip lean-arena-tests.tar.gz > /tmp/corpus.tar.gz
+          tar --no-same-owner -xzf /tmp/corpus.tar.gz -C /tmp/corpus
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/baseline/
+          cp target/release/metatron-kernel /tmp/baseline/target/release/
+          sha256sum /tmp/baseline/target/release/metatron-kernel > /tmp/qualification/baseline.sha256
+      - name: Install bounded source-scope refutation and compile candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("arena.py")
+          s=p.read_text()
+          old="def main():"
+          assert s.count(old)==1
+          s=s.replace(old,"def source_scope_refutation(raw):\n    \"\"\"Refute only scope contradictions in actually used safe roots.\n\n    Legacy and renovated exports share binder scope and universe arity.\n    A partial/unsafe record is not an admitted safe declaration. Do not\n    infer rejection from unreferenced table nodes or unresolved records.\n    \"\"\"\n    try:\n        lines = raw.splitlines()\n        meta = json.loads(lines[0], object_pairs_hook=_unique_object)\n        if meta[\"meta\"][\"format\"][\"version\"] not in (\"3.1.0\", \"3.2.0\"):\n            return None\n        names = {0: ()}\n        levels = {0: (\"zero\",)}\n        expr = {}\n        known = {}\n        skipped = set()\n        budget = 200000\n        def idx(i):\n            if type(i) is not int or i < 0:\n                raise ValueError(\"invalid index\")\n            return i\n        def n(i):\n            if idx(i) == 0:\n                raise ValueError(\"anonymous constant name\")\n            return names[i]\n        def lparams(item):\n            return [n(x) for x in item[\"levelParams\"]]\n        def root_check(roots, params, local):\n            nonlocal budget\n            stack = [(idx(x), 0) for x in roots]\n            seen, seenl, lev, violations = set(), set(), [], set()\n            while stack:\n                budget -= 1\n                if budget < 0:\n                    raise ValueError(\"scope budget\")\n                i, d = stack.pop()\n                if (i,d) in seen:\n                    continue\n                seen.add((i,d))\n                tag, v = expr[i]\n                if tag == \"bvar\":\n                    if idx(v) >= d:\n                        violations.add(\"loose-bound-variable\")\n                elif tag == \"sort\":\n                    lev.append(idx(v))\n                elif tag == \"const\":\n                    name = n(v[\"name\"])\n                    us = v[\"us\"]\n                    if not isinstance(us,list):\n                        raise ValueError(\"invalid universe vector\")\n                    lev.extend(map(idx,us))\n                    arity = local.get(name,known.get(name))\n                    if arity is not None and len(us) != arity:\n                        violations.add(\"constant-universe-arity\")\n                    if name in skipped and name not in local and name not in known:\n                        violations.add(\"unsafe-constant-in-safe-root\")\n                elif tag == \"app\":\n                    stack.extend((idx(v[k]),d) for k in (\"fn\",\"arg\"))\n                elif tag in (\"forallE\",\"lam\"):\n                    stack.extend([(idx(v[\"type\"]),d),(idx(v[\"body\"]),d+1)])\n                elif tag == \"letE\":\n                    stack.extend([(idx(v[\"type\"]),d),(idx(v[\"value\"]),d),(idx(v[\"body\"]),d+1)])\n                elif tag == \"proj\":\n                    stack.append((idx(v[\"struct\"]),d))\n                elif tag not in (\"natVal\",\"strVal\"):\n                    raise ValueError(\"unknown expression\")\n            while lev:\n                budget -= 1\n                if budget < 0:\n                    raise ValueError(\"scope budget\")\n                i = lev.pop()\n                if i in seenl:\n                    continue\n                seenl.add(i)\n                tag, *v = levels[i]\n                if tag == \"param\" and n(v[0]) not in params:\n                    violations.add(\"undeclared-universe-in-source-root\")\n                elif tag in (\"succ\",\"max\",\"imax\"):\n                    lev.extend(map(idx,v))\n            return sorted(violations)[0] if violations else None\n        for line in lines[1:]:\n            row = json.loads(line, object_pairs_hook=_unique_object)\n            if not isinstance(row, dict):\n                return None\n            if \"in\" in row:\n                i = idx(row[\"in\"])\n                if i in names:\n                    return None\n                if set(row) == {\"in\",\"str\"}:\n                    p = row[\"str\"]\n                    if set(p) != {\"pre\",\"str\"} or type(p[\"str\"]) is not str:\n                        return None\n                    part = (\"str\",p[\"str\"])\n                elif set(row) == {\"in\",\"num\"}:\n                    p = row[\"num\"]\n                    if set(p) != {\"pre\",\"i\"}:\n                        return None\n                    part = (\"num\",idx(p[\"i\"]))\n                else:\n                    return None\n                names[i] = names[idx(p[\"pre\"])] + (part,)\n            elif \"il\" in row:\n                i = idx(row[\"il\"])\n                tag, = set(row)-{\"il\"}\n                v = row[tag]\n                if i in levels or tag not in (\"param\",\"succ\",\"max\",\"imax\"):\n                    return None\n                if tag == \"param\":\n                    n(v)\n                    levels[i] = (tag,v)\n                elif tag == \"succ\":\n                    if idx(v) not in levels:\n                        return None\n                    levels[i] = (tag,v)\n                else:\n                    if not isinstance(v,list) or len(v)!=2 or any(idx(x) not in levels for x in v):\n                        return None\n                    levels[i] = (tag,*v)\n            elif \"ie\" in row:\n                i = idx(row[\"ie\"])\n                tag, = set(row)-{\"ie\"}\n                if i in expr or tag not in (\"bvar\",\"sort\",\"const\",\"app\",\"forallE\",\"lam\",\"letE\",\"proj\",\"natVal\",\"strVal\"):\n                    return None\n                v = row[tag]\n                # Require the same earlier-expression ownership that the\n                # transport promises; no future table entries are consulted.\n                children = (\n                    [v[\"fn\"],v[\"arg\"]] if tag==\"app\" else\n                    [v[\"type\"],v[\"body\"]] if tag in (\"forallE\",\"lam\") else\n                    [v[\"type\"],v[\"value\"],v[\"body\"]] if tag==\"letE\" else\n                    [v[\"struct\"]] if tag==\"proj\" else []\n                )\n                if any(idx(x) not in expr for x in children):\n                    return None\n                expr[i] = (tag,v)\n            elif set(row)=={\"inductive\"}:\n                b = row[\"inductive\"]\n                ts, cs = b[\"types\"], b[\"ctors\"]\n                if not isinstance(ts,list) or not isinstance(cs,list) or not ts:\n                    return None\n                if any(a[\"isUnsafe\"] is not False for a in ts+cs):\n                    return None\n                local = {n(a[\"name\"]):len(lparams(a)) for a in ts+cs}\n                for a in ts+cs:\n                    r = root_check([a[\"type\"]],lparams(a),local)\n                    if r:\n                        return r\n                known.update(local)\n                skipped.difference_update(local)\n                # Nonnested recursors are generated, not named by stored\n                # records. A generated declaration may supersede a skip.\n                for a in ts:\n                    skipped.discard(n(a[\"name\"])+((\"str\",\"rec\"),))\n                if any(a.get(\"numNested\") for a in ts):\n                    skipped.clear()\n            elif set(row) in ({\"def\"},{\"thm\"},{\"axiom\"}):\n                kind = next(iter(row))\n                a = row[kind]\n                name, ps = n(a[\"name\"]), lparams(a)\n                if (kind==\"def\" and a[\"safety\"] in (\"unsafe\",\"partial\")) or (kind==\"axiom\" and a[\"isUnsafe\"] is True):\n                    if name not in known:\n                        skipped.add(name)\n                    continue\n                if (kind==\"def\" and a[\"safety\"]!=\"safe\") or (kind==\"axiom\" and a[\"isUnsafe\"] is not False):\n                    return None\n                if kind!=\"axiom\" and [n(x) for x in a[\"all\"]] != [name]:\n                    return None\n                r = root_check([a[\"type\"]]+([a[\"value\"]] if kind!=\"axiom\" else []),ps,{})\n                if r:\n                    return r\n                known[name] = len(ps)\n                skipped.discard(name)\n            elif set(row)=={\"quot\"}:\n                skipped.clear()\n            else:\n                return None\n        return None\n    except (ValueError,TypeError,KeyError,IndexError,AttributeError,RecursionError):\n        return None\n\n\n"+old)
+          old="reason = unicode_refutation(raw) or membership_refutation(raw)"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,old+" or source_scope_refutation(raw)"))
+          PY
+          python3 -m py_compile arena.py
+          git diff -- arena.py > /tmp/qualification/candidate.patch
+          python3 -m unittest discover -s tests_py > /tmp/qualification/python-tests.log 2>&1
+          tail -n 5 /tmp/qualification/python-tests.log
+      - name: Replay entire downloadable cohort and enforce prior verdict preservation
+        run: |
+          python3 - <<'PY'
+          import collections,hashlib,json,os,pathlib,subprocess,zipfile,concurrent.futures
+          root=pathlib.Path('/tmp/corpus')
+          out=pathlib.Path('/tmp/qualification')
+          previous={}
+          with zipfile.ZipFile('/tmp/results.zip') as z:
+              for n in z.namelist():
+                  if n.endswith('.json'):
+                      r=json.loads(z.read(n))
+                      previous[r['test']]=r
+          paths=sorted(root.rglob('*.ndjson'))
+          assert len(paths)==371,len(paths)
+          def invoke(launcher,data):
+              try:
+                  p=subprocess.run(['python3',launcher],input=data,capture_output=True,timeout=120)
+                  return p.returncode,p.stderr.decode(errors='replace')[-1000:]
+              except subprocess.TimeoutExpired:return 124,'timeout'
+          def check(p):
+              rel=p.relative_to(root)
+              name='/'.join(rel.parts[1:]).removesuffix('.ndjson')
+              expected={'good':0,'bad':1}[rel.parts[0]]
+              raw=p.read_bytes()
+              a,at=invoke('/tmp/baseline/arena.py',raw)
+              b,bt=invoke('arena.py',raw)
+              row=dict(name=name,expected=expected,parent=a,candidate=b,sha256=hashlib.sha256(raw).hexdigest(),parent_stderr=at,candidate_stderr=bt,registered=previous.get(name,{}).get('exit_code'))
+              return row
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+              rows=list(pool.map(check,paths))
+          errors=[r for r in rows if r['parent'] not in [0,1,2] or r['candidate'] not in [0,1,2]]
+          wrong=[r for r in rows if r['candidate'] in [0,1] and r['candidate']!=r['expected']]
+          lost=[r for r in rows if r['parent'] in [0,1] and r['candidate']!=r['parent']]
+          gains=[r for r in rows if r['parent']==2 and r['candidate']==r['expected']]
+          report=dict(parent=dict(collections.Counter(r['parent'] for r in rows)),candidate=dict(collections.Counter(r['candidate'] for r in rows)),gains=gains,wrong=wrong,lost=lost,errors=errors,rows=rows)
+          (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+          print('SUMMARY',json.dumps({k:v for k,v in report.items() if k!='rows'}),flush=True)
+          assert not wrong and not lost and not errors
+          assert len(gains)>=3,'scope guard did not produce the predicted meaningful gain'
+          PY
+      - name: Retain source and raw verdict evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arena-source-scope-qualification
+          path: /tmp/qualification
