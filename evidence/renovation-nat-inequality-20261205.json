@@ -1,0 +1,321 @@
+{
+  "arena_tar_sha256": "bab6be3604d3432d861d017774b40353aaf7f5980f984da38d329c2314e5979e",
+  "changed_inputs": [
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nat-same-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "1fe0201e69498a5d50fe5fc5b1709bfa62ff829c9e5d05ac2f2a32a08817be29"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nat-sameWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "7caeb1eabd697880040063efe18f42d6daee21746f48c5a337a9492e0008edc2"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nat-nestedSame-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "67bbe8f87e0d467ab2fbbf229eb4bab8d906ac9ed6f363efebe35bf45cd84588"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nat-nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "c0bcbf27668e1c68bf9b8bc2a90ded8846479a2690ce18105f1f05669fb01fa8"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/prim-same-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "f51983160ac60173c2a8cc086179b425dedd8b135427759e1e83bfa26539d1ac"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/prim-sameWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "e8b61e9b20fc91a8732161421360dd70aed39d795bcea3f2d1a184597ab69221"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/prim-nestedSame-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "8b3c9863f2b940b3f7ff9435e19ffbda5692ab3d7a5b647741df08e65fa02c0c"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/prim-nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "78d9a4d997666fa925256b2142053124b63bc265f1aa45cd09bb3159790bfc71"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nat-same-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "bbd5ece12dd22e6b86a58f61f7c5cc509c67d4df6c7476e4f1fe0f3030fa5613"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nat-sameWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "324f852e86173d08fdc869198636ae7e173bfccc65b92cccfa1542c7f8686483"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nat-nestedSame-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "515e3a3d0b103a625a950374c9b2e97cbf5a5acb1af9b35cfbb3283667bc5776"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nat-nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "7f976330f32c58c5ae8cc2ca913b41db5caf3c138e02ae4ad17f2f17e757b1a2"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/prim-same-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "0e07b52ab971281cc5a5d23c495fee2bdc718f4967bdd4c895f9abd13f482abf"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/prim-sameWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "bd7a9ba6a52884af64769dd8ef0a157303a496b8ac97b04bc5e7d4f61586f5ce"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/prim-nestedSame-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "868385f78cb62435ecbec89a2072d88345dc6a8321364d1bd42e08a607b7d394"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/prim-nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "4154bb578ce84e5ed8c2d70a2064c7f09b08291534bb599c714f77bc4dec4b0c"
+    },
+    {
+      "candidate": 1,
+      "group": "minimal",
+      "name": "arena/unequal",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "3002e7a0e0d1d1afda47a04400f53e3035dd33be3de86705d0f29f5377ee9fd6"
+    },
+    {
+      "candidate": 1,
+      "group": "minimal",
+      "name": "pr/unequal",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "dd7b54ffed3411f41c8f428ee8e1fcd227f3a1f6cab67a55eaaf1e95ed3aa01e"
+    }
+  ],
+  "changed_runtime_files": [
+    "src/renovation/nullary/composite.rs"
+  ],
+  "context_controls": {
+    "all_parent_candidate_native": 0,
+    "names": [
+      "assumed",
+      "impossiblePremise",
+      "computations",
+      "neutral",
+      "one"
+    ],
+    "native": "693d58d3"
+  },
+  "downloadable_arena_verdict_changes": 0,
+  "original_commit": "578697991a903ab78d344aa71165d465bef3c3d7",
+  "original_src_tree": "362242c265ee2b1758645c78ad141ad78bf6f8c2",
+  "parent_manifest_sha256": "4107a10095b5391562c47d48501fe1609ffbbb9dd891eac98a2ba0d6009f3944",
+  "python_tests": 27,
+  "qualification_binary_sha256": "fc9f9a7b66115e20a810e43b69764cc85fe8549c55ee256571872393da24a742",
+  "runtime_files": {
+    "Cargo.lock": {
+      "git_blob": "7ff1b6917d801bbb3f9f54f256f95d6059d10ed0",
+      "sha256": "3dc517a448863bac6588ad65c73f7e5679fd84d642394453330ac1dd6151c22c"
+    },
+    "Cargo.toml": {
+      "git_blob": "262e8586b9ca21f480aef057b15d16723ddf471c",
+      "sha256": "5a448ecdebcb3e4a65977885f4f950b209dc8a544656e1cad3c1f57bd5560955"
+    },
+    "arena-flags.json": {
+      "git_blob": "1aeb2cab519c1afb51b2946d630dcdc67e201614",
+      "sha256": "ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c"
+    },
+    "arena.py": {
+      "git_blob": "ba7f0ffeb9da8d3b5990fcb44cdf622a343b628e",
+      "sha256": "25206f72cb434493f0d924836d22f5f9fdcc24405a1ca50c09101eeff4a8ff41"
+    },
+    "src/capability.rs": {
+      "git_blob": "193ff62e6b9628e79c8871d92915db17e2425efb",
+      "sha256": "465c7b8f6a8e23f7e6900320aebb356f2f6291795a5923565685022e3d730953"
+    },
+    "src/checker.rs": {
+      "git_blob": "fdc01a79dc9fd01fe64e7d3c9a172e17fee6c29d",
+      "sha256": "08ab0466bdefb4a10b0c49bb0b5ab0d3efbbbdb3c95895bc99427b5276ad22a9"
+    },
+    "src/convert.rs": {
+      "git_blob": "15aac62f4aa1e16f5e783752089d9f519ebaed40",
+      "sha256": "a888f3aa78132fb6f35048f2785b21e32cad2c93ee8e58292b69a49ed19423c4"
+    },
+    "src/diagnostics.rs": {
+      "git_blob": "f090cf597ba2a96134a08ec8d98233751e238b87",
+      "sha256": "2d94c257aa27566aaa6dbdd45a9b5f7beed41e4eda054176b026116c6cfedfdc"
+    },
+    "src/environment.rs": {
+      "git_blob": "0ccc6763dee82123112aa3f2ef9d92a66bcc31db",
+      "sha256": "05fc0f51a7715f1efb81d8642761132639f348fb68a979036d6493c528cde5fd"
+    },
+    "src/id.rs": {
+      "git_blob": "a0dc21397aa67e592e5a388cb475f845ac4393cd",
+      "sha256": "79f7d6e2c32b0f50a391d197e4eee32dc0bf9bc4ec96d27a1e31eed833dd215b"
+    },
+    "src/indexed_prop.rs": {
+      "git_blob": "c04710139f32f7fac83d1a9216ca906cd10682a9",
+      "sha256": "ab9f35c77c8c285e12f60bca2b50d40faa8ae1673e1a6bfb300f00e1fd683e76"
+    },
+    "src/inductive.rs": {
+      "git_blob": "95dce73d54f2c223a0ca1d327169d93d569a6fa1",
+      "sha256": "f8111184a6c4a37ebfa362679d4c79d2a9f3297c41fd524cc45b71ca7b39e1dd"
+    },
+    "src/judgment.rs": {
+      "git_blob": "4a3f8cf452e57c92ba11504e8e257ffff068c8c6",
+      "sha256": "41714ffe0ba04ae42a1329f0a083f632eec6ae3102d1cc9e0c7ab3ca8c082f6d"
+    },
+    "src/level.rs": {
+      "git_blob": "c441125173bc4e0f2036669d57dc8c66929ff684",
+      "sha256": "6a4d15b276f1cb7dd3f44d462b2f7ab2325d25f78b38a7086f3c86ff93de3df9"
+    },
+    "src/lib.rs": {
+      "git_blob": "1a53696efc472dcd27822c9591aea6787a308809",
+      "sha256": "b47ca53ad64af7a1b107c24467bc6bc8f789f41e1a50c1b99a5f371fe8c55a37"
+    },
+    "src/machine.rs": {
+      "git_blob": "917191029b57f37c6a61fcc0d42cdb3fd3bce915",
+      "sha256": "1b44976726067dbe708fb616d4b2fbbe373ab0a509b4342bc1586412c561a10e"
+    },
+    "src/main.rs": {
+      "git_blob": "68162be0954848e163f3ab672c822ff5c386e5e3",
+      "sha256": "f91aff65ae0397b5a99cd657260d6ba6097af201dbf7d31d5baca8e17d51f565"
+    },
+    "src/nat.rs": {
+      "git_blob": "493c28305a6043ae78749aa17245d17ea9fb9259",
+      "sha256": "b1767ff422548733e756056e2470771bfa9eed2bcbb71082e8d494cfa1869b88"
+    },
+    "src/parser.rs": {
+      "git_blob": "00faddb1f93404861e3704b4e841fb0f8d4e162c",
+      "sha256": "20c9580509a77e520c00299c30fcc3e384aa0c9330c26f93c482702bfc3fdf65"
+    },
+    "src/renovation.rs": {
+      "git_blob": "157acb7aca75f2d71ea29a1af0ba5279d7119c1d",
+      "sha256": "6672fad8f65c01a5fe3edc4d2b8aa314a968778e573745b088f973d9d2459ebc"
+    },
+    "src/renovation/nullary.rs": {
+      "git_blob": "73bf04e65bded85ec7522cdac96fa232cd2c391a",
+      "sha256": "d592b4bddbbe5507c6beeea0ebd288ffacb22a0064e85d823a66505272d17312"
+    },
+    "src/renovation/nullary/composite.rs": {
+      "git_blob": "19fc549dea8fbfa557636117d82eca31e5779a55",
+      "sha256": "f069f48a21508072f1d639b1747a582e72cda13760453ca3d5c17f6df1213e05"
+    },
+    "src/renovation/nullary/parametric.rs": {
+      "git_blob": "195865691ab6773426bdad21333d6d8a932624ad",
+      "sha256": "c3fd7a9d2c41760c64c34dcf2963837ae26beaa816466e88e3a125a2b2e3a5c8"
+    },
+    "src/renovation/nullary/parametric/projection.rs": {
+      "git_blob": "b02e1b25b5606834b35f37cf910e84c85233cd7b",
+      "sha256": "ec18bea32789732500427ff21c5511e035c15006397f0f5757fddf706131318b"
+    },
+    "src/renovation/semantic_names.rs": {
+      "git_blob": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "git_blob_sha": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "sha256": "43facefac17eeade396d16b9d7766505fa4885d37187196d387acd87c7bd4a2d"
+    },
+    "src/renovation/unique_json.rs": {
+      "git_blob": "baab1df557e4a5db441f730cbceb7b1067fe3ebf",
+      "sha256": "725ea98cbf44fec2821fe2dd305d563b401f5bf2e0a9af6de69f30fa4c8d2f7b"
+    },
+    "src/syntax.rs": {
+      "git_blob": "9fd875b3db4aa5f9e1ffa684781777be2ba92e91",
+      "sha256": "6ba86a3b6820d9739f8cb5ad1ede3906f456cf2a16119d712a85795cda376116"
+    },
+    "src/typecheck.rs": {
+      "git_blob": "b1b1964d5b519cfd4475735f9fa7f5f8b13ec5d7",
+      "sha256": "c3a3981f9dda6072e8d50c64dcf81924df6ef1eb7dc9c8cf46e641f3e0497ec9"
+    },
+    "src/value.rs": {
+      "git_blob": "1d70c62a9734f9d2bc581ad8b454f62358623244",
+      "sha256": "cb9629b77dd823870594923b07a000f2f363014486c0ec4bcec60387fde0aef1"
+    },
+    "src/verdict.rs": {
+      "git_blob": "b7068fd72566be773e5175dea105811754bdb4e4",
+      "sha256": "e2154540cb78dee760db6800999d6d134bec90ae6c03a0a1bd297efb0eb5885c"
+    }
+  },
+  "rust_tests": {
+    "ignored": 17,
+    "passed": 380
+  },
+  "scope": "Closed theorem with inferred and required types belonging to the reconstructed equality family over reconstructed Nat. A corresponding index must expose zero on one side and a successor or positive literal on the other.",
+  "source_base_commit": "b13a80877bd2a8d09f7c7b866d8d2447b84ca786",
+  "status": "WARRANTED_BOUNDED",
+  "verdict_counts_by_cohort": {
+    "arena": {
+      "0->0": 152,
+      "1->1": 72,
+      "2->2": 147
+    },
+    "fixture": {
+      "0->0": 91,
+      "1->1": 83,
+      "2->2": 43
+    },
+    "matrix": {
+      "0->0": 34,
+      "1->1": 4,
+      "2->1": 16,
+      "2->2": 57
+    },
+    "minimal": {
+      "0->0": 4,
+      "2->1": 2
+    }
+  }
+}

@@ -231,6 +231,128 @@ def main():
                 or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
             print("Invalid quotient profile qualification lineage", file=sys.stderr)
             return 1
+    nat_inequality_path = root / "evidence/renovation-nat-inequality-20261205.json"
+    if nat_inequality_path.exists():
+        previous = manifest
+        if not quotient_profile_path.exists():
+            print("Missing parent quotient profile qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(nat_inequality_path.read_text())
+        changed = {"src/renovation/nullary/composite.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(quotient_profile_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid Nat inequality qualification lineage", file=sys.stderr)
+            return 1
+    type_index_path = root / "evidence/renovation-type-index-qualification-20261205.json"
+    if type_index_path.exists():
+        previous = manifest
+        if not nat_inequality_path.exists():
+            print("Missing parent Nat inequality qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(type_index_path.read_text())
+        changed = {"src/parser.rs", "src/renovation/nullary/composite.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(nat_inequality_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid type index qualification lineage", file=sys.stderr)
+            return 1
+    mutual_path = root / "evidence/renovation-mutual-qualification-20261205.json"
+    if mutual_path.exists():
+        previous = manifest
+        if not type_index_path.exists():
+            print("Missing parent qualification manifest", file=sys.stderr)
+            return 1
+        manifest = json.loads(mutual_path.read_text())
+        added = {"src/renovation/nullary/mutual.rs"}
+        changed = {"src/renovation.rs", "src/renovation/nullary.rs"} | added
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(type_index_path.read_bytes()).hexdigest()
+                or set(manifest["added_runtime_files"]) != added
+                or set(manifest["changed_runtime_files"]) != changed
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"]) | added
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"].get(k)} != changed):
+            print("Invalid mutual block qualification lineage", file=sys.stderr)
+            return 1
+    profile_migration_path = root / "evidence/renovation-receiver-migration-20261205.json"
+    if profile_migration_path.exists():
+        previous = manifest
+        if not mutual_path.exists():
+            print("Missing parent mutual block qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(profile_migration_path.read_text())
+        changed = {"src/renovation.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(mutual_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid receiver migration qualification lineage", file=sys.stderr)
+            return 1
+    receiver_types_path = root / "evidence/renovation-receiver-types-20261205.json"
+    if receiver_types_path.exists():
+        previous = manifest
+        if not profile_migration_path.exists():
+            print("Missing parent receiver migration qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(receiver_types_path.read_text())
+        changed = {"src/typecheck.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(profile_migration_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid receiver type qualification lineage", file=sys.stderr)
+            return 1
+    permission_path = root / "evidence/renovation-projection-permission-20261205.json"
+    if permission_path.exists():
+        previous = manifest
+        if not receiver_types_path.exists():
+            print("Missing parent receiver type qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(permission_path.read_text())
+        changed = {"src/renovation.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(receiver_types_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid projection permission qualification lineage", file=sys.stderr)
+            return 1
+    names_path = root / "evidence/renovation-declaration-names-20261205.json"
+    if names_path.exists():
+        previous = manifest
+        if not permission_path.exists():
+            print("Missing parent projection permission qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(names_path.read_text())
+        changed = {"arena.py"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(permission_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid declaration name qualification lineage", file=sys.stderr)
+            return 1
+    composition_path = root / "evidence/renovation-parallel-composition-20261205.json"
+    if composition_path.exists():
+        previous = manifest
+        if not names_path.exists():
+            print("Missing parent declaration name qualification", file=sys.stderr)
+            return 1
+        manifest = json.loads(composition_path.read_text())
+        changed = {"arena.py", "src/renovation/nullary/mutual.rs"}
+        if (manifest.get("status") != "WARRANTED_BOUNDED"
+                or manifest.get("parent_manifest_sha256") != hashlib.sha256(names_path.read_bytes()).hexdigest()
+                or set(manifest["runtime_files"]) != set(previous["runtime_files"])
+                or set(manifest["changed_runtime_files"]) != changed
+                or {k for k in manifest["runtime_files"] if manifest["runtime_files"][k] != previous["runtime_files"][k]} != changed):
+            print("Invalid parallel composition qualification lineage", file=sys.stderr)
+            return 1
     expected = manifest["runtime_files"]
     actual = {p.relative_to(root).as_posix() for p in (root / "src").rglob("*") if p.is_file()}
     actual.update(("Cargo.toml", "Cargo.lock", "arena.py", "arena-flags.json"))

@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use super::Features;
 
 mod parametric;
+mod mutual;
 mod composite;
 
 pub(super) const MAX_RECORDS: usize = 4096;
@@ -248,19 +249,19 @@ impl Tables {
     }
 }
 
-pub(super) fn admits(rows:&[Value])->bool {
+pub(super) fn admits(rows:&[Value],native:bool)->bool {
     // The final, unique declaration must be the fully checked block.
     // An extra definition, theorem, axiom or other declaration cannot be
     // admitted by this fragment, even after a valid inductive declaration.
-    fn check(rows:&[Value])->Option<()> {
+    fn check(rows:&[Value], native:bool)->Option<()> {
         let (block,tables)=rows.split_last()?;
         need(keys(block,&["inductive"]))?;
         let mut t=Tables::new();
         for row in tables { t.add(row)?; }
         let b=block.get("inductive")?;
-        t.block(b).or_else(||parametric::block(&t,b))
+        t.block(b).or_else(||parametric::block(&t,b)).or_else(||native.then(||mutual::check(&t,b)).flatten())
     }
-    rows.len()<=MAX_RECORDS&&check(rows).is_some()
+    rows.len()<=MAX_RECORDS&&check(rows,native).is_some()
 }
 
 /// Reuse the existing typed core for an export containing only safe ordinary
@@ -339,9 +340,9 @@ mod tests {
     use super::*;
     #[test]
     fn no_unchecked_declarations_or_empty_exports() {
-        assert!(!admits(&[]));
-        assert!(!admits(&[serde_json::json!({"axiom":{}})]));
-        assert!(!admits(&[serde_json::json!({"inductive":{"types":[],"ctors":[],"recs":[]}})]));
+        assert!(!admits(&[],true));
+        assert!(!admits(&[serde_json::json!({"axiom":{}})],true));
+        assert!(!admits(&[serde_json::json!({"inductive":{"types":[],"ctors":[],"recs":[]}})],true));
     }
     #[test]
     fn structural_name_and_expression_integrity() {

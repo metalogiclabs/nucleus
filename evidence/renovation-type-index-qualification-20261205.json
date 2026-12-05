@@ -1,0 +1,843 @@
+{
+  "arena_tar_sha256": "bab6be3604d3432d861d017774b40353aaf7f5980f984da38d329c2314e5979e",
+  "changed_inputs": [
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/direct.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "a94948d84f20d68b432d64ec9a1d257aa29c08c50f696b38785d6ae76dec4432"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/direct-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "21e7bc8dc3d390d5ecd24a92868937a390ea72d8d782def1a9fbd4947bcd8cfd"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/nested.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "d25fb030ad9992774680feba1feceddf84c6275f527407d722f51f1328f5bd4d"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nested-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "0f9408762e6bbfbce729cb6dfb98957db699c2e3155a9bcbcf855ce491751eb9"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/directWork.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "3af77516c08e727c01e5beb497f4af7e71c9c721650466472301882a34a9c9f9"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/directWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "0bf480842cfcf9ebbda0240b174374e3ddd59589ca1ed3203408dd6cae5888c4"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/nestedWork.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "47739c7b6a686639dd0e1675b8a943d1a49d8f0c589c7014a791665afcd15d93"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "8c5fb7ed17ab91d0bdb10fc8ad6067babd7d90320da75dc3aa655f0db5828470"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/directEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "ff9d751e6865861911e5f73e555e8a08ef94532812c41e85d26a8647015f4072"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/directEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "f16dbccce0f09cb8ff862427997e57c15c2de8b623edf37c41c2e6c5536c9e41"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/nestedEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "43d2a0604be725fb11fa3e013334782a34dac576a2f554fca1d92c10e362fde3"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nestedEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "bbd11a5699bbdc7917d8b8385cdf68d488f3f09eff6da3e4bd2e0b2c58977642"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/directWorkEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "c286007f128138a9868ab91a497c07d64ab87e7a1028c92fd0a386622a51ef62"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/directWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "9f7edc8055658c864cf61a1551c8aafe1a15b7093f70581f5e7a95c59b7a99c0"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "arena/nestedWorkEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "a1d32e981e6f7caa89d723821a7b893f1e37ba68eb57258c6596d362e28cbc61"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/nestedWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "b4be9881840062863e9f3dcc9ca47ef186ef9f742fad404eaae7d336c6f81145"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-direct-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "b05883ae088d6750e96b7f6e59af168a5d30584c95c7a1477063660f995142b4"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-nested-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "ba1fe6e9b74207b06b0aa63b01f23f882fc077a93251975c423d42899430b8b9"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-directWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "085625163d418605c9a223c18b9f49c63f57e0cb314e0319c7d8689b83fba198"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "cd4a5fb17c75c748d514b9517b20c62438c45ba997b370c0ba73cbba540fff7e"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-directEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "af3c3315d99d6e65f9feebe2a9ba82fc9f2819b61d554849dc043d53f04cb2c9"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-nestedEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "0b6778800bd63151a8daea364652d89a2220e9725ddeba7c328268269c7aea93"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-directWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "566597231d940bf4cbf148115e2e4ba4376e75c9b005c762e2745d4ce848ba48"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "arena/concrete-nestedWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "410e0cde89d2fb00578c5cb919d7c29bfa6cf28327893e42c3a7fb99f56e8914"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/direct.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "3acc480f73fbfd1ab4441616a2aaa081914fef756a7f20343ff2d4401cc5f2d1"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/direct-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "1156528270482e7ccb43c9f69df601bd1197f0be4963f83de1da233c62fef305"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/nested.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "604bcac62c351272b6dabba2dc35dcea5ce8cf200db99b05065c96707e735aa1"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nested-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "4e7b74ca4f702784cac937dc570821a06d42943eabb76c2ed30f618444ed0759"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/directWork.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "50e9fa72926b55cdf40c93ad84bbc132d99181d2918230430793edef648bfb17"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/directWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "77c91e00792922e9c55e5091165e2f386137c20d445b6fe11ab5c4b9744e20dc"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/nestedWork.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "38f66d0d399de420481f1e8499e62b88215d87588cbdeb4c2190539a8416beed"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "c87d095a127e373c1a3d26a0106a4db4f8c7bf9332bc8a3772f93418f9f8b6e0"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/directEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "52f344c30fd870a38d102439e7ff6397b41eac6c22b6b28d018836cb24322f70"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/directEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "d44300f8d5651ac3f3beac713d1210bc77907037a29fc367419eb80a988babd9"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/nestedEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "63b48d3b3f36faaf86f15e14c9c59d256ae6f14f479557cb79ec573c3414ce79"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nestedEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "71914435e95bb6a3f4c2523111755ab3ba36fbeff89872f74a9630ab5a4c2dc6"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/directWorkEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "85d78c6e039308149a52b76cf933257a20acd6cdda9975238b22a475989881a5"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/directWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "a51edf2d4c486770b09510c5f227434a24608e46a5e538fcff587035ebc760d6"
+    },
+    {
+      "candidate": 0,
+      "group": "matrix",
+      "name": "corrected/nestedWorkEq.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "b0e94fa20ff61700415d866ed950d5694ab8fe896ad527bf2ecc5313558bd2bd"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/nestedWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "d687a3a69b89fbb25f5588e831be118d4d034343320b082ab749148361efeba3"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-direct-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "daef2434e2449def027a58a2eb62a9884f9b897be6197f4ae0ed8c9347fd505e"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-nested-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "0ba0e14302c1f9eeb754a076c118ff8568449abb6c75ccc904a5b4dfd408a03b"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-directWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "3d5be5ff98a1aaf4087428ab45b941cd05305f32272a9ce6f72b1845a29f2305"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-nestedWork-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "22fb172ad8efb10c0d46edb33c83045fc9fe92d470c13b5c20843086a0d5520f"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-directEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "79e57fd388a8e08104facd26c7eabd5aee34df89836a68219b3fcbdd8438bf48"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-nestedEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "05de6acc42c740e3344d2328d531f5306b80f75cc6c069bfca980a84a2a18105"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-directWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "a8ab920b2fe44d1d759d658326ae98ef9dc8e83bc3cb79fd518027295147ed95"
+    },
+    {
+      "candidate": 1,
+      "group": "matrix",
+      "name": "corrected/concrete-nestedWorkEq-different.ndjson",
+      "oracle": 1,
+      "parent": 2,
+      "sha256": "89c493b4112d363c57fbce0470c9010e182330cf0a9176b94b13a39b8691298b"
+    },
+    {
+      "candidate": 0,
+      "group": "fixture",
+      "name": "native32-type-field.ndjson",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "604bcac62c351272b6dabba2dc35dcea5ce8cf200db99b05065c96707e735aa1"
+    },
+    {
+      "candidate": 0,
+      "group": "native_context",
+      "name": "aliasId",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "9e2de578aad2a2ab982ee2a73227fef6067dd136e364ea23d167da25b6776e29"
+    },
+    {
+      "candidate": 0,
+      "group": "native_context",
+      "name": "aliasRefl",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "e561e3cddb7f0c4b39863558a6776d865308661f2e116116fb30ee80ad2b5d00"
+    },
+    {
+      "candidate": 0,
+      "group": "native_context",
+      "name": "assumedEquality",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "6dd832e41229cdec9188098eb4123a9a84e3c95c942e87841a53b3e208ce1aa2"
+    },
+    {
+      "candidate": 0,
+      "group": "native_context",
+      "name": "transported",
+      "oracle": 0,
+      "parent": 2,
+      "sha256": "b92915901d66c4068a72548f4858ec7136a865de9d75f5bee25bc69ccaf17c4d"
+    }
+  ],
+  "changed_runtime_files": [
+    "src/parser.rs",
+    "src/renovation/nullary/composite.rs"
+  ],
+  "extra_native_controls": [
+    {
+      "candidate": 0,
+      "case": "forward-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "2252c7cb7598a8ae7d315a02791a867a838eae3cc18d8eb5f8d2d532d2a38f32"
+    },
+    {
+      "candidate": 0,
+      "case": "forward-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "e477e7736ef0a0795577ef7b166f77d367125eee2bed6a4557b42c606c40af66"
+    },
+    {
+      "candidate": 1,
+      "case": "forward-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "be297929c6ee50b506879b13538b5c92df824384debf06efe52b1d58f13733bf"
+    },
+    {
+      "candidate": 0,
+      "case": "reverse-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "e545f202fa570b64278ff1e0cf169ff24252780fe3dbfa2e358db90b53c070a5"
+    },
+    {
+      "candidate": 0,
+      "case": "reverse-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "68cb4fbc50685f144091548316c4296d82a9eb21f070a49af4901005335e8759"
+    },
+    {
+      "candidate": 1,
+      "case": "reverse-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "d464cee68acd2032fb0e9f6aaab4b00da669d7f6c321fd488f691384fc769f14"
+    },
+    {
+      "candidate": 0,
+      "case": "forwardEq-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "1d6674fbaad3cabef15a319c6c26ccd7ce5a5e84dbafdaf80c2c922906aee07f"
+    },
+    {
+      "candidate": 0,
+      "case": "forwardEq-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "cfdfa414221b1f7d4faaebc62479d3a5e7e9dd50e59aedafcebd74b5b99877ff"
+    },
+    {
+      "candidate": 1,
+      "case": "forwardEq-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "615a800340d3f99835bc5a51177021cf60f7364f39933e8f802c95f0c6a543c3"
+    },
+    {
+      "candidate": 0,
+      "case": "reverseEq-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "98b5bfe66fbbe4e5f9d2f8f47521cdc9df9b25618359cb2b644bf9f85e7f66c9"
+    },
+    {
+      "candidate": 0,
+      "case": "reverseEq-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "a6a46f5d084b8da82c9426a8aeb708d97b05a91843c6c1325e23b6968b408a10"
+    },
+    {
+      "candidate": 1,
+      "case": "reverseEq-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "arena",
+      "sha256": "751aeb3d92f50677bcc294530c2b2dfa90f26d33ba5b5660d45508e547c9733b"
+    },
+    {
+      "candidate": 0,
+      "case": "forward-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "32e6f939cba35003f4ab4b8ba365ba4714253c9493b380e4c49d0013648b9416"
+    },
+    {
+      "candidate": 0,
+      "case": "forward-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "98187e56d2e7fd5f5730bc368dc21946c35bd7e3b5e51257438a03eebe6204ca"
+    },
+    {
+      "candidate": 1,
+      "case": "forward-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "362e09117b8a811cd29b91d435fcefc59081d1a4566b04f8e97ee9490944170c"
+    },
+    {
+      "candidate": 0,
+      "case": "reverse-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "757d02ff82633f584a27d3458bbbc7cde0b0cb4e56a32583f3520d97a7fe4888"
+    },
+    {
+      "candidate": 0,
+      "case": "reverse-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "a137e0fdcbea295e022235495c43882e7fdac908ee98fbef665affa221130804"
+    },
+    {
+      "candidate": 1,
+      "case": "reverse-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "199716cf0c5082c134d9939ffc9afb1d50d6a45389930f7d2a463ee3ea303b2f"
+    },
+    {
+      "candidate": 0,
+      "case": "forwardEq-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "0a06a67f79818ea040728c37dcfca0b1c8928c9d24e99dc8000b9e178fe90061"
+    },
+    {
+      "candidate": 0,
+      "case": "forwardEq-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "ba95052f9c0dccc35e502ca00bd68ae007a1e5152b8f1f4c20a9abf5973e31cc"
+    },
+    {
+      "candidate": 1,
+      "case": "forwardEq-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "188e412ae3570bb86d7a24f81b87c06b1a9f5a72650b8c1a709c4fccfe6e9bec"
+    },
+    {
+      "candidate": 0,
+      "case": "reverseEq-original",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "f541bea84dcb59d1ebd0d02b61a57ac237558de4ea19f5ab64d44ca17ca1b61c"
+    },
+    {
+      "candidate": 0,
+      "case": "reverseEq-aliasTarget",
+      "native": 0,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "83a48eb8439d18396e3041a8c6ccd627ca82f838ee6475dcbcc408f0d950fea3"
+    },
+    {
+      "candidate": 1,
+      "case": "reverseEq-blueTarget",
+      "native": 1,
+      "parent": 2,
+      "producer": "pr",
+      "sha256": "eadd8d0f529b538cef477eaa9623ee46fd9ed86a341e9d5782f54b8193c1f679"
+    }
+  ],
+  "historical_replay": {
+    "archive_sha256": {
+      "frontier": "d84fa6e0a088aff1be6a24f795c8893aa5913d12e34045b1989298c89c613d06",
+      "gold": "79e920c06f56916319bd6945bb3c6f1ab9806d0983ab29f25c50a13b850844e7",
+      "paired": "58909b216ecae47219fadc96f6db08f3ce6412a3225bb1297cfdd3c665097b75",
+      "recursion": "5efa80406992bb23c02becc0ad52d3e55ba3e2bb2d2360091ee92e81f3d77b0c"
+    },
+    "by_cohort": {
+      "controls": {
+        "ACCEPT to ACCEPT": 13,
+        "REJECT to REJECT": 5,
+        "UNKNOWN to UNKNOWN": 23
+      },
+      "current": {
+        "ACCEPT to ACCEPT": 145,
+        "REJECT to REJECT": 61,
+        "UNKNOWN to UNKNOWN": 150
+      },
+      "latest": {
+        "ACCEPT to ACCEPT": 157,
+        "REJECT to REJECT": 84,
+        "UNKNOWN to UNKNOWN": 130
+      },
+      "preview": {
+        "ACCEPT to ACCEPT": 157,
+        "REJECT to REJECT": 73,
+        "UNKNOWN to UNKNOWN": 126
+      },
+      "prior": {
+        "ACCEPT to ACCEPT": 84,
+        "REJECT to REJECT": 59,
+        "UNKNOWN to UNKNOWN": 213
+      },
+      "protected": {
+        "ACCEPT to ACCEPT": 15,
+        "REJECT to REJECT": 23,
+        "UNKNOWN to UNKNOWN": 1
+      },
+      "receiver": {
+        "ACCEPT to ACCEPT": 4,
+        "REJECT to REJECT": 1,
+        "UNKNOWN to UNKNOWN": 3
+      }
+    },
+    "changes": [],
+    "rows": 1527,
+    "unique_inputs": 1089
+  },
+  "lean_producers": {
+    "arena": "Lean (version 4.38.0-nightly-2026-12-03, x86_64-unknown-linux-gnu, commit 3158840ce555275ad679a47fd224d887b45d3d88, Release)",
+    "corrected": "Lean (version 4.38.0-pre, x86_64-unknown-linux-gnu, commit 693d58d37e346281be6a61fd61268fe3f677cee5, Release)"
+  },
+  "original_commit": "578697991a903ab78d344aa71165d465bef3c3d7",
+  "original_src_tree": "362242c265ee2b1758645c78ad141ad78bf6f8c2",
+  "parent_manifest_sha256": "5d9e8e7d0c138660efd31018b791858b5cf2033f1be7893838c327e3b6f48072",
+  "python_tests": 27,
+  "qualification_binary_sha256": "48e8c981feda6de469b7ee3413c2cfb6967d3d6db94e14305be29a5948eeaadd",
+  "runtime_files": {
+    "Cargo.lock": {
+      "git_blob": "7ff1b6917d801bbb3f9f54f256f95d6059d10ed0",
+      "sha256": "3dc517a448863bac6588ad65c73f7e5679fd84d642394453330ac1dd6151c22c"
+    },
+    "Cargo.toml": {
+      "git_blob": "262e8586b9ca21f480aef057b15d16723ddf471c",
+      "sha256": "5a448ecdebcb3e4a65977885f4f950b209dc8a544656e1cad3c1f57bd5560955"
+    },
+    "arena-flags.json": {
+      "git_blob": "1aeb2cab519c1afb51b2946d630dcdc67e201614",
+      "sha256": "ae08278265b25270208c483a8b10d0c010b39822df382627dc3fdf29a7e1ed4c"
+    },
+    "arena.py": {
+      "git_blob": "ba7f0ffeb9da8d3b5990fcb44cdf622a343b628e",
+      "sha256": "25206f72cb434493f0d924836d22f5f9fdcc24405a1ca50c09101eeff4a8ff41"
+    },
+    "src/capability.rs": {
+      "git_blob": "193ff62e6b9628e79c8871d92915db17e2425efb",
+      "sha256": "465c7b8f6a8e23f7e6900320aebb356f2f6291795a5923565685022e3d730953"
+    },
+    "src/checker.rs": {
+      "git_blob": "fdc01a79dc9fd01fe64e7d3c9a172e17fee6c29d",
+      "sha256": "08ab0466bdefb4a10b0c49bb0b5ab0d3efbbbdb3c95895bc99427b5276ad22a9"
+    },
+    "src/convert.rs": {
+      "git_blob": "15aac62f4aa1e16f5e783752089d9f519ebaed40",
+      "sha256": "a888f3aa78132fb6f35048f2785b21e32cad2c93ee8e58292b69a49ed19423c4"
+    },
+    "src/diagnostics.rs": {
+      "git_blob": "f090cf597ba2a96134a08ec8d98233751e238b87",
+      "sha256": "2d94c257aa27566aaa6dbdd45a9b5f7beed41e4eda054176b026116c6cfedfdc"
+    },
+    "src/environment.rs": {
+      "git_blob": "0ccc6763dee82123112aa3f2ef9d92a66bcc31db",
+      "sha256": "05fc0f51a7715f1efb81d8642761132639f348fb68a979036d6493c528cde5fd"
+    },
+    "src/id.rs": {
+      "git_blob": "a0dc21397aa67e592e5a388cb475f845ac4393cd",
+      "sha256": "79f7d6e2c32b0f50a391d197e4eee32dc0bf9bc4ec96d27a1e31eed833dd215b"
+    },
+    "src/indexed_prop.rs": {
+      "git_blob": "c04710139f32f7fac83d1a9216ca906cd10682a9",
+      "sha256": "ab9f35c77c8c285e12f60bca2b50d40faa8ae1673e1a6bfb300f00e1fd683e76"
+    },
+    "src/inductive.rs": {
+      "git_blob": "95dce73d54f2c223a0ca1d327169d93d569a6fa1",
+      "sha256": "f8111184a6c4a37ebfa362679d4c79d2a9f3297c41fd524cc45b71ca7b39e1dd"
+    },
+    "src/judgment.rs": {
+      "git_blob": "4a3f8cf452e57c92ba11504e8e257ffff068c8c6",
+      "sha256": "41714ffe0ba04ae42a1329f0a083f632eec6ae3102d1cc9e0c7ab3ca8c082f6d"
+    },
+    "src/level.rs": {
+      "git_blob": "c441125173bc4e0f2036669d57dc8c66929ff684",
+      "sha256": "6a4d15b276f1cb7dd3f44d462b2f7ab2325d25f78b38a7086f3c86ff93de3df9"
+    },
+    "src/lib.rs": {
+      "git_blob": "1a53696efc472dcd27822c9591aea6787a308809",
+      "sha256": "b47ca53ad64af7a1b107c24467bc6bc8f789f41e1a50c1b99a5f371fe8c55a37"
+    },
+    "src/machine.rs": {
+      "git_blob": "917191029b57f37c6a61fcc0d42cdb3fd3bce915",
+      "sha256": "1b44976726067dbe708fb616d4b2fbbe373ab0a509b4342bc1586412c561a10e"
+    },
+    "src/main.rs": {
+      "git_blob": "68162be0954848e163f3ab672c822ff5c386e5e3",
+      "sha256": "f91aff65ae0397b5a99cd657260d6ba6097af201dbf7d31d5baca8e17d51f565"
+    },
+    "src/nat.rs": {
+      "git_blob": "493c28305a6043ae78749aa17245d17ea9fb9259",
+      "sha256": "b1767ff422548733e756056e2470771bfa9eed2bcbb71082e8d494cfa1869b88"
+    },
+    "src/parser.rs": {
+      "git_blob": "491bd9ca8e202be73f0995da8f327c38906c8201",
+      "sha256": "e423a8189a9b06fe0dedf776284c8b756c5973f532cae58e75f3d4ea10468e38"
+    },
+    "src/renovation.rs": {
+      "git_blob": "157acb7aca75f2d71ea29a1af0ba5279d7119c1d",
+      "sha256": "6672fad8f65c01a5fe3edc4d2b8aa314a968778e573745b088f973d9d2459ebc"
+    },
+    "src/renovation/nullary.rs": {
+      "git_blob": "73bf04e65bded85ec7522cdac96fa232cd2c391a",
+      "sha256": "d592b4bddbbe5507c6beeea0ebd288ffacb22a0064e85d823a66505272d17312"
+    },
+    "src/renovation/nullary/composite.rs": {
+      "git_blob": "15004f8f0cd233425ac1e78d724bb08be0c682ce",
+      "sha256": "7ca6edd9f0fa6a6f14b6afff726c0d013956a0b2919bce0160939989ab7cba15"
+    },
+    "src/renovation/nullary/parametric.rs": {
+      "git_blob": "195865691ab6773426bdad21333d6d8a932624ad",
+      "sha256": "c3fd7a9d2c41760c64c34dcf2963837ae26beaa816466e88e3a125a2b2e3a5c8"
+    },
+    "src/renovation/nullary/parametric/projection.rs": {
+      "git_blob": "b02e1b25b5606834b35f37cf910e84c85233cd7b",
+      "sha256": "ec18bea32789732500427ff21c5511e035c15006397f0f5757fddf706131318b"
+    },
+    "src/renovation/semantic_names.rs": {
+      "git_blob": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "git_blob_sha": "ca123d0959c054d1df022dc9495f32e64092dc28",
+      "sha256": "43facefac17eeade396d16b9d7766505fa4885d37187196d387acd87c7bd4a2d"
+    },
+    "src/renovation/unique_json.rs": {
+      "git_blob": "baab1df557e4a5db441f730cbceb7b1067fe3ebf",
+      "sha256": "725ea98cbf44fec2821fe2dd305d563b401f5bf2e0a9af6de69f30fa4c8d2f7b"
+    },
+    "src/syntax.rs": {
+      "git_blob": "9fd875b3db4aa5f9e1ffa684781777be2ba92e91",
+      "sha256": "6ba86a3b6820d9739f8cb5ad1ede3906f456cf2a16119d712a85795cda376116"
+    },
+    "src/typecheck.rs": {
+      "git_blob": "b1b1964d5b519cfd4475735f9fa7f5f8b13ec5d7",
+      "sha256": "c3a3981f9dda6072e8d50c64dcf81924df6ef1eb7dc9c8cf46e641f3e0497ec9"
+    },
+    "src/value.rs": {
+      "git_blob": "1d70c62a9734f9d2bc581ad8b454f62358623244",
+      "sha256": "cb9629b77dd823870594923b07a000f2f363014486c0ec4bcec60387fde0aef1"
+    },
+    "src/verdict.rs": {
+      "git_blob": "b7068fd72566be773e5175dea105811754bdb4e4",
+      "sha256": "e2154540cb78dee760db6800999d6d134bec90ae6c03a0a1bd297efb0eb5885c"
+    }
+  },
+  "rust_tests": {
+    "ignored": 17,
+    "passed": 381
+  },
+  "scope": "Closed reconstructed composite blocks. Admit safe monomorphic type assumptions with signature Sort (succ 0). Distinct validated rigid names witness incompatible indices over Type or incompatible endpoints of an identity lambda. Performance is unmeasured.",
+  "source_base_commit": "fb64d70d4ecdb7acc4b7f1cd1b313131a55b9ace",
+  "status": "WARRANTED_BOUNDED",
+  "verdict_counts_by_cohort": {
+    "arena": {
+      "ACCEPT to ACCEPT": 152,
+      "REJECT to REJECT": 72,
+      "UNKNOWN to UNKNOWN": 147
+    },
+    "fixture": {
+      "ACCEPT to ACCEPT": 92,
+      "REJECT to REJECT": 83,
+      "UNKNOWN to ACCEPT": 1,
+      "UNKNOWN to UNKNOWN": 43
+    },
+    "matrix": {
+      "ACCEPT to ACCEPT": 34,
+      "REJECT to REJECT": 20,
+      "UNKNOWN to ACCEPT": 16,
+      "UNKNOWN to REJECT": 32,
+      "UNKNOWN to UNKNOWN": 9
+    },
+    "minimal": {
+      "ACCEPT to ACCEPT": 4,
+      "REJECT to REJECT": 2
+    },
+    "native_context": {
+      "ACCEPT to ACCEPT": 1,
+      "UNKNOWN to ACCEPT": 4,
+      "UNKNOWN to UNKNOWN": 1
+    }
+  }
+}

@@ -305,8 +305,8 @@ pub(crate) fn check_native<R:BufRead>(reader:R,header:&str)->Checked<Outcome>{
     }
     struct RestoreProfile(bool);
     impl Drop for RestoreProfile{fn drop(&mut self){RECEIVER_PROFILE.with(|p|p.set(self.0));}}
-    let exact=meta.pointer("/meta/lean/githash").and_then(Value::as_str)
-        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd");
+    let exact=matches!(meta.pointer("/meta/lean/githash").and_then(Value::as_str),
+        Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd" | "3158840ce555275ad679a47fd224d887b45d3d88"));
     let _profile=RestoreProfile(RECEIVER_PROFILE.with(|p|p.replace(exact)));
     check_inner(reader,true,Some(meta))
 }
@@ -351,14 +351,13 @@ fn check_inner<R: BufRead>(reader: R, verified_header: bool, native_meta:Option<
     }
     // The exact reference profile declares projection permission as part
     // of the inductive interface. An unused table node conveys no warrant.
-    if native_meta.as_ref().and_then(|v|v.pointer("/meta/lean/githash")).and_then(Value::as_str)
-        ==Some("a8ad4dbebef375bdba9a6233afdb8ad52dbb16cd") {
+    if receiver_profile() {
         if whole_export.as_ref().is_some_and(|rows|nullary::used_forbidden_projection(rows).unwrap_or(false)) {
             return Ok(Outcome::Reject("source-used-forbidden-projection"));
         }
     }
     // Whole-export admission remains unchanged, including strict table checks.
-    if whole_export.as_ref().is_some_and(|rows| nullary::admits(rows)) {
+    if whole_export.as_ref().is_some_and(|rows| nullary::admits(rows,native_meta.is_some())) {
         Ok(Outcome::AcceptReconstructed)
     } else if let Some(outcome) = whole_export.as_ref().and_then(|rows| nullary::projection_outcome(rows)) {
         Ok(outcome)
