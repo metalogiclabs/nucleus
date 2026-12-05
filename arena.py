@@ -140,13 +140,281 @@ def membership_refutation(raw):
     return None
 
 
+def declaration_identity_refutation(raw):
+    """Check necessary identity constraints on native 3.2 safe declarations.
+
+    Do not treat serialized recursor names as authority: a single
+    nonnested family generates its own .rec, regardless of stored
+    recursor spelling. No acceptance or inference from a table.
+    """
+    try:
+        lines = raw.splitlines()
+        header = json.loads(lines[0], object_pairs_hook=_unique_object)
+        if header["meta"]["format"]["version"] != "3.2.0":
+            return None
+        names = {0: ()}
+        admitted = set()
+        def resolve(i):
+            if type(i) is not int or i == 0:
+                raise ValueError("unresolved name")
+            return names[i]
+        def insert(n):
+            if n in admitted:
+                return True
+            admitted.add(n)
+            return False
+        for line in lines[1:]:
+            row = json.loads(line, object_pairs_hook=_unique_object)
+            if not isinstance(row, dict):
+                return None
+            if "in" in row:
+                i = row["in"]
+                if type(i) is not int or i <= 0 or i in names:
+                    return None
+                if set(row) == {"in","str"}:
+                    part = row["str"]
+                    if set(part) != {"pre","str"} or type(part["str"]) is not str:
+                        return None
+                    key = ("str", part["str"])
+                elif set(row) == {"in","num"}:
+                    part = row["num"]
+                    if set(part) != {"pre","i"} or type(part["i"]) is not int or part["i"] < 0:
+                        return None
+                    key = ("num", part["i"])
+                else:
+                    return None
+                pre = part["pre"]
+                if type(pre) is not int or pre not in names:
+                    return None
+                names[i] = names[pre] + (key,)
+            elif set(row) == {"def"} or set(row) == {"thm"} or set(row) == {"axiom"}:
+                kind = next(iter(row))
+                item = row[kind]
+                if kind == "def" and item["safety"] != "safe":
+                    continue
+                if kind == "axiom" and item["isUnsafe"] is not False:
+                    continue
+                n = resolve(item["name"])
+                if kind != "axiom" and [resolve(x) for x in item["all"]] != [n]:
+                    return None
+                if insert(n):
+                    return "duplicate-safe-declaration-name"
+            elif set(row) == {"inductive"}:
+                b = row["inductive"]
+                ts, cs, rs = b["types"], b["ctors"], b["recs"]
+                if len(ts) != 1 or ts[0]["isUnsafe"] is not False or ts[0]["numNested"] != 0:
+                    # Avoid conclusions across blocks we do not model.
+                    return None
+                ty = ts[0]
+                n = resolve(ty["name"])
+                if [resolve(x) for x in ty["all"]] != [n]:
+                    return None
+                listed = [resolve(x) for x in ty["ctors"]]
+                actual = [resolve(c["name"]) for c in cs]
+                if listed != actual or any(c["isUnsafe"] is not False or resolve(c["induct"]) != n for c in cs):
+                    return None
+                # Kernel creates the ordinary recursor even when
+                # an incoming record is omitted or misnamed.
+                generated = n + (("str", "rec"),)
+                for key in [n, *listed, generated]:
+                    if insert(key):
+                        return "duplicate-generated-declaration-name"
+            elif set(row) == {"quot"} or set(row) == {"opaque"}:
+                return None
+        return None
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+        return None
+
+
+def source_scope_refutation(raw):
+    """Refute only scope contradictions in actually used safe roots.
+
+    Legacy and renovated exports share binder scope and universe arity.
+    A partial/unsafe record is not an admitted safe declaration. Do not
+    infer rejection from unreferenced table nodes or unresolved records.
+    """
+    try:
+        lines = raw.splitlines()
+        meta = json.loads(lines[0], object_pairs_hook=_unique_object)
+        if meta["meta"]["format"]["version"] not in ("3.1.0", "3.2.0"):
+            return None
+        names = {0: ()}
+        levels = {0: ("zero",)}
+        expr = {}
+        known = {}
+        skipped = set()
+        budget = 200000
+        def idx(i):
+            if type(i) is not int or i < 0:
+                raise ValueError("invalid index")
+            return i
+        def n(i):
+            if idx(i) == 0:
+                raise ValueError("anonymous constant name")
+            return names[i]
+        def lparams(item):
+            return [n(x) for x in item["levelParams"]]
+        def root_check(roots, params, local):
+            nonlocal budget
+            stack = [(idx(x), 0) for x in roots]
+            seen, seenl, lev, violations = set(), set(), [], set()
+            while stack:
+                budget -= 1
+                if budget < 0:
+                    raise ValueError("scope budget")
+                i, d = stack.pop()
+                if (i,d) in seen:
+                    continue
+                seen.add((i,d))
+                tag, v = expr[i]
+                if tag == "bvar":
+                    if idx(v) >= d:
+                        violations.add("loose-bound-variable")
+                elif tag == "sort":
+                    lev.append(idx(v))
+                elif tag == "const":
+                    name = n(v["name"])
+                    us = v["us"]
+                    if not isinstance(us,list):
+                        raise ValueError("invalid universe vector")
+                    lev.extend(map(idx,us))
+                    arity = local.get(name,known.get(name))
+                    if arity is not None and len(us) != arity:
+                        violations.add("constant-universe-arity")
+                    if name in skipped and name not in local and name not in known:
+                        violations.add("unsafe-constant-in-safe-root")
+                elif tag == "app":
+                    stack.extend((idx(v[k]),d) for k in ("fn","arg"))
+                elif tag in ("forallE","lam"):
+                    stack.extend([(idx(v["type"]),d),(idx(v["body"]),d+1)])
+                elif tag == "letE":
+                    stack.extend([(idx(v["type"]),d),(idx(v["value"]),d),(idx(v["body"]),d+1)])
+                elif tag == "proj":
+                    stack.append((idx(v["struct"]),d))
+                elif tag not in ("natVal","strVal"):
+                    raise ValueError("unknown expression")
+            while lev:
+                budget -= 1
+                if budget < 0:
+                    raise ValueError("scope budget")
+                i = lev.pop()
+                if i in seenl:
+                    continue
+                seenl.add(i)
+                tag, *v = levels[i]
+                if tag == "param" and n(v[0]) not in params:
+                    violations.add("undeclared-universe-in-source-root")
+                elif tag in ("succ","max","imax"):
+                    lev.extend(map(idx,v))
+            return sorted(violations)[0] if violations else None
+        for line in lines[1:]:
+            row = json.loads(line, object_pairs_hook=_unique_object)
+            if not isinstance(row, dict):
+                return None
+            if "in" in row:
+                i = idx(row["in"])
+                if i in names:
+                    return None
+                if set(row) == {"in","str"}:
+                    p = row["str"]
+                    if set(p) != {"pre","str"} or type(p["str"]) is not str:
+                        return None
+                    part = ("str",p["str"])
+                elif set(row) == {"in","num"}:
+                    p = row["num"]
+                    if set(p) != {"pre","i"}:
+                        return None
+                    part = ("num",idx(p["i"]))
+                else:
+                    return None
+                names[i] = names[idx(p["pre"])] + (part,)
+            elif "il" in row:
+                i = idx(row["il"])
+                tag, = set(row)-{"il"}
+                v = row[tag]
+                if i in levels or tag not in ("param","succ","max","imax"):
+                    return None
+                if tag == "param":
+                    n(v)
+                    levels[i] = (tag,v)
+                elif tag == "succ":
+                    if idx(v) not in levels:
+                        return None
+                    levels[i] = (tag,v)
+                else:
+                    if not isinstance(v,list) or len(v)!=2 or any(idx(x) not in levels for x in v):
+                        return None
+                    levels[i] = (tag,*v)
+            elif "ie" in row:
+                i = idx(row["ie"])
+                tag, = set(row)-{"ie"}
+                if i in expr or tag not in ("bvar","sort","const","app","forallE","lam","letE","proj","natVal","strVal"):
+                    return None
+                v = row[tag]
+                # Require the same earlier-expression ownership that the
+                # transport promises; no future table entries are consulted.
+                children = (
+                    [v["fn"],v["arg"]] if tag=="app" else
+                    [v["type"],v["body"]] if tag in ("forallE","lam") else
+                    [v["type"],v["value"],v["body"]] if tag=="letE" else
+                    [v["struct"]] if tag=="proj" else []
+                )
+                if any(idx(x) not in expr for x in children):
+                    return None
+                expr[i] = (tag,v)
+            elif set(row)=={"inductive"}:
+                b = row["inductive"]
+                ts, cs = b["types"], b["ctors"]
+                if not isinstance(ts,list) or not isinstance(cs,list) or not ts:
+                    return None
+                if any(a["isUnsafe"] is not False for a in ts+cs):
+                    return None
+                local = {n(a["name"]):len(lparams(a)) for a in ts+cs}
+                for a in ts+cs:
+                    r = root_check([a["type"]],lparams(a),local)
+                    if r:
+                        return r
+                known.update(local)
+                skipped.difference_update(local)
+                # Nonnested recursors are generated, not named by stored
+                # records. A generated declaration may supersede a skip.
+                for a in ts:
+                    skipped.discard(n(a["name"])+(("str","rec"),))
+                if any(a.get("numNested") for a in ts):
+                    skipped.clear()
+            elif set(row) in ({"def"},{"thm"},{"axiom"}):
+                kind = next(iter(row))
+                a = row[kind]
+                name, ps = n(a["name"]), lparams(a)
+                if (kind=="def" and a["safety"] in ("unsafe","partial")) or (kind=="axiom" and a["isUnsafe"] is True):
+                    if name not in known:
+                        skipped.add(name)
+                    continue
+                if (kind=="def" and a["safety"]!="safe") or (kind=="axiom" and a["isUnsafe"] is not False):
+                    return None
+                if kind!="axiom" and [n(x) for x in a["all"]] != [name]:
+                    return None
+                r = root_check([a["type"]]+([a["value"]] if kind!="axiom" else []),ps,{})
+                if r:
+                    return r
+                known[name] = len(ps)
+                skipped.discard(name)
+            elif set(row)=={"quot"}:
+                skipped.clear()
+            else:
+                return None
+        return None
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,RecursionError):
+        return None
+
+
 def main():
     root = Path(__file__).resolve().parent
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
     if len(raw) > MAX_INPUT_BYTES:
         print("NUCLEUS_DECLINED: input byte allowance", file=sys.stderr)
         return 2
-    reason = unicode_refutation(raw) or membership_refutation(raw)
+    reason = unicode_refutation(raw) or membership_refutation(raw) or declaration_identity_refutation(raw) or source_scope_refutation(raw)
     if reason is not None:
         print(f"NUCLEUS_EXPORT_REFUTATION: {reason}", file=sys.stderr)
         return 1

@@ -26,7 +26,7 @@ fn both_recursive_eliminators_are_required() {
 }
 
 #[test]
-fn nullary_mutual_admission_requires_eta_disabled_for_both_members() {
+fn nonrecursive_nullary_mutual_eta_follows_projection_permission() {
     let input = include_str!("fixtures/native32-mutual-nullary.ndjson");
     let mut rows: Vec<Value> = input.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     let last = rows.len()-1;
@@ -34,7 +34,7 @@ fn nullary_mutual_admission_requires_eta_disabled_for_both_members() {
         for right in [false, true] {
             rows[last]["inductive"]["types"][0]["hasEta"] = left.into();
             rows[last]["inductive"]["types"][1]["hasEta"] = right.into();
-            assert_eq!(verdict(&rows) == Verdict::Accept, !left && !right);
+            assert_eq!(verdict(&rows), Verdict::Accept);
         }
     }
 }
