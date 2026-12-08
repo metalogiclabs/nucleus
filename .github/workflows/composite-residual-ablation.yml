@@ -1,0 +1,189 @@
+name: Nucleus composite residual ablations
+on:
+  push:
+    branches: [test/composite-residual-ablation-20261209]
+    paths: [.github/workflows/composite-residual-ablation.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ablate:
+    name: Independent ablation - ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [body-budget, record-cap, nat-index]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODE: ${{ matrix.mode }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Freeze registered source and authenticate official roster
+        run: |
+          set -euo pipefail
+          O=/tmp/composite-ablation
+          mkdir -p "$O"/{base,candidate}/target/release
+          BASE=ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7
+          git rev-parse HEAD > "$O/harness.txt"
+          git rev-parse "$BASE:src" > "$O/source-tree.txt"
+          git diff --exit-code "$BASE" HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence tests tests_py
+          python3 scripts/verify_source_import.py
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15924656589/zip > "$O/corpus.zip"
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15924179460/zip > "$O/site.zip"
+          printf '%s  %s\n' 2dd66cf377c1eb2ac33d2afe5e670f5bf7ef429bce1684f7739e92d5925cff6c "$O/corpus.zip" 86a04499ec8cdc7645886237e8e2ac52831050dd4687bbfca58be3d73875f8a1 "$O/site.zip" | sha256sum -c -
+      - name: Instrument the precise composite typing result without changing verdict rules
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          def patch(path,a,b):
+              p=Path(path); s=p.read_text()
+              assert s.count(a)==1,(path,s.count(a),a)
+              p.write_text(s.replace(a,b))
+          patch('src/renovation/nullary/composite.rs',
+              '                if !checker.check_formed(value,&expected,budget).is_proven() {',
+              '                let body_judgment=checker.check_formed(value,&expected,budget);\n'
+              '                if !body_judgment.is_proven() {\n'
+              '                    eprintln!("COMPOSITE_BODY stage={} name={:?} value={:?} ty={:?} budget={} result={:?}",i,name,value,ty,budget,body_judgment);')
+          patch('src/typecheck.rs',
+              '            &mut HashMap::new(), true);\n        #[cfg(feature = "diagnostics")]\n        if std::env::var_os("NUCLEUS_TRACE_LAMBDA_TRIAL_WORK").is_some() {',
+              '            &mut HashMap::new(), true);\n'
+              '        if !result.is_proven() { eprintln!("FORMED_RESIDUAL expression={expression:?} budget={budget} remaining={remaining} result={result:?}"); }\n'
+              '        #[cfg(feature = "diagnostics")]\n        if std::env::var_os("NUCLEUS_TRACE_LAMBDA_TRIAL_WORK").is_some() {')
+          PY
+          git diff -- src > /tmp/composite-ablation/diagnostic.patch
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/composite-ablation/base/
+          cp target/release/metatron-kernel /tmp/composite-ablation/base/target/release/
+      - name: Apply exactly one predeclared candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          def patch(path,a,b):
+              p=Path(path); s=p.read_text()
+              assert s.count(a)==1,(path,s.count(a),a)
+              p.write_text(s.replace(a,b))
+          p='src/renovation/nullary/composite.rs'
+          mode=os.environ['MODE']
+          if mode=='body-budget':
+              # Resource-only ablation. Preserve the special sort-identity limit.
+              patch(p,
+                  'let body_judgment=checker.check_formed(value,&expected,budget);',
+                  'let body_budget=if used_sort_identity {budget} else {budget.saturating_mul(4)};\n'
+                  '                let body_judgment=checker.check_formed(value,&expected,body_budget);')
+          elif mode=='record-cap':
+              # Preserve all record, ID, typing, and admission checks.
+              patch('src/renovation/nullary.rs',
+                  'pub(super) const MAX_RECORDS: usize = 4096;',
+                  'pub(super) const MAX_RECORDS: usize = 16384;')
+          elif mode=='nat-index':
+              # Extend the existing independently typed, reconstructed Nat/Eq
+              # index witness: distinct fully exposed canonical literals cannot
+              # be definitionally equal. No general conversion failure becomes
+              # a rejection. Nonliteral / unresolved exposure remains unchanged.
+              patch(p,
+                  '        matches!((zero(left),zero(right)), (Some(a),Some(b)) if a != b)',
+                  '        let distinct_literals=matches!((expose(left.clone()),expose(right.clone())),\n'
+                  '            (Some(Value::NatLit(a)),Some(Value::NatLit(b))) if a.compare(&b)!=std::cmp::Ordering::Equal);\n'
+                  '        distinct_literals || matches!((zero(left),zero(right)), (Some(a),Some(b)) if a != b)')
+          else:
+              raise AssertionError(mode)
+          PY
+          git diff -- src > /tmp/composite-ablation/candidate.patch
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/composite-ablation/candidate/
+          cp target/release/metatron-kernel /tmp/composite-ablation/candidate/target/release/
+          sha256sum /tmp/composite-ablation/{base,candidate}/target/release/metatron-kernel arena.py arena-flags.json > /tmp/composite-ablation/binary.sha256
+      - name: Paired native replay and first unresolved judgment census
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections, hashlib, io, json, os, pathlib, re, subprocess, tarfile, time, zipfile
+          O=pathlib.Path('/tmp/composite-ablation')
+          def read_zip(name, member):
+              with zipfile.ZipFile(O/name) as z:
+                  assert z.testzip() is None, name
+                  return z.read(member)
+          site=json.loads(read_zip('site.zip','results.json'))
+          assert site['meta']['git_revision']=='13bbd928d03d7e367f5343549c2109cf3765da80'
+          tests={t['name']:t for t in site['tests']}
+          def check(mode, raw):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3',str(O/mode/'arena.py')],input=raw,capture_output=True,timeout=120)
+                  rc=p.returncode; trace=p.stderr.decode(errors='replace')
+              except subprocess.TimeoutExpired as e:
+                  rc=124; trace=(e.stderr or b'').decode(errors='replace')
+              lines=trace.splitlines()
+              bodies=[l for l in lines if l.startswith('COMPOSITE_BODY ')]
+              residuals=[l for l in lines if l.startswith('FORMED_RESIDUAL ')]
+              return dict(exit=rc,seconds=round(time.monotonic()-start,6),body=bodies[-8:],formed=residuals[-32:],stderr_tail=trace[-12000:])
+          rows=[]
+          with tarfile.open(fileobj=io.BytesIO(read_zip('corpus.zip','lean-arena-tests.tar.gz'))) as tar:
+              with (O/'rows.jsonl').open('w') as f:
+                  for member in tar:
+                      if not member.isfile() or not member.name.endswith('.ndjson'):continue
+                      name=member.name.split('/',1)[1].removesuffix('.ndjson')
+                      raw=tar.extractfile(member).read()
+                      sha=hashlib.sha256(raw).hexdigest()
+                      assert sha==tests[name]['sha256'], name
+                      modes=('base','candidate') if len(rows)%2==0 else ('candidate','base')
+                      pair={mode:check(mode,raw) for mode in modes}
+                      row=dict(name=name,sha256=sha,records=len(raw.splitlines())-1,expected=tests[name]['outcome'],**pair)
+                      rows.append(row); f.write(json.dumps(row)+'\n');f.flush()
+                      if pair['base']['exit']==2 or pair['base']['exit']!=pair['candidate']['exit']:
+                          print('RESIDUAL',name,row['records'],pair['base']['exit'],pair['candidate']['exit'],
+                                pair['base']['body'][-1:],pair['candidate']['body'][-1:],flush=True)
+          assert len(rows)==371==len({r['name'] for r in rows})
+          def count(mode):return dict(collections.Counter(r[mode]['exit'] for r in rows))
+          def wrong(mode):return [r['name'] for r in rows if (r[mode]['exit']==0 and r['expected']=='reject') or (r[mode]['exit']==1 and r['expected']=='accept')]
+          lost=[r['name'] for r in rows if r['base']['exit'] in (0,1) and r['candidate']['exit']!=r['base']['exit']]
+          gains=[r['name'] for r in rows if r['base']['exit']==2 and (r['candidate']['exit'],r['expected']) in ((0,'accept'),(1,'reject'))]
+          unverified=[r['name'] for r in rows if r['base']['exit']==2 and r['candidate']['exit'] in (0,1) and r['name'] not in gains]
+          errors=[(r['name'],mode,r[mode]['exit']) for r in rows for mode in ('base','candidate') if r[mode]['exit'] not in (0,1,2)]
+          residual=collections.Counter()
+          for r in rows:
+              if r['base']['exit']!=2:continue
+              for line in r['base']['body'][-1:]:
+                  # Retain exact judgments in JSONL. Normalize only the summary.
+                  m=re.search(r'(?:Residual|Obstruction)\("([^"]+)"\)',line)
+                  residual[m.group(1) if m else line.split(' result=',1)[-1]]+=1
+          summary=dict(mode=os.environ['MODE'],baseline=count('base'),candidate=count('candidate'),
+              lost=lost,gains=gains,unverified=unverified,wrong_baseline=wrong('base'),wrong_candidate=wrong('candidate'),errors=errors,
+              first_body_judgments=dict(residual),
+              wall_seconds={mode:sum(r[mode]['seconds'] for r in rows) for mode in ('base','candidate')},
+              scope='Paired official downloadable inputs only. No leaderboard, general soundness, or full compatibility claim.')
+          (O/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+          print('SUMMARY',json.dumps(summary),flush=True)
+          assert summary['baseline']=={0:159,1:95,2:117},summary
+          assert not lost and not unverified and not summary['wrong_baseline'] and not summary['wrong_candidate'] and not errors,summary
+          PY
+      - name: Candidate regression suite
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 scripts/test.py --release --features diagnostics | tee /tmp/composite-ablation/regressions.log
+          python3 -m unittest discover -s tests_py 2>&1 | tee /tmp/composite-ablation/python-tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: composite-residual-${{ matrix.mode }}
+          path: |
+            /tmp/composite-ablation/*.txt
+            /tmp/composite-ablation/*.patch
+            /tmp/composite-ablation/*.sha256
+            /tmp/composite-ablation/*.json
+            /tmp/composite-ablation/*.jsonl
+            /tmp/composite-ablation/*.log
+          retention-days: 60
