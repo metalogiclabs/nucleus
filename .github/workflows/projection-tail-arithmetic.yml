@@ -1,0 +1,262 @@
+name: Nucleus projection-tail and arithmetic qualification
+on:
+  push:
+    branches: [test/projection-tail-arithmetic-20261209]
+    paths: [.github/workflows/projection-tail-arithmetic.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Recover immutable baseline and build candidate
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/nucleus-tail/{base,candidate}/target/release
+          test "$(git rev-parse ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7:src)" = "$(git rev-parse HEAD:src)"
+          git diff --exit-code ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7 HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence tests tests_py
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > /tmp/nucleus-tail/harness.txt
+          git rev-parse ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7:src > /tmp/nucleus-tail/base-tree.txt
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/nucleus-tail/base/
+          cp target/release/metatron-kernel /tmp/nucleus-tail/base/target/release/
+          python3 research/projection-tail-overlay.py
+          git diff -- src > /tmp/nucleus-tail/candidate.patch
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/nucleus-tail/candidate/
+          cp target/release/metatron-kernel /tmp/nucleus-tail/candidate/target/release/
+          sha256sum /tmp/nucleus-tail/{base,candidate}/target/release/metatron-kernel arena.py arena-flags.json > /tmp/nucleus-tail/binary.sha256
+      - name: Deterministic head-work ablation, context controls and arithmetic oracle
+        run: |
+          set -euo pipefail
+          python3 scripts/test.py --release --features diagnostics projection_tail_qualification_20261209 -- --nocapture | tee /tmp/nucleus-tail/projection-tests.log
+          python3 scripts/test.py --release --features diagnostics upstream_arithmetic_20261209 -- --nocapture | tee /tmp/nucleus-tail/arithmetic-tests.log
+      - name: Full local regression tests
+        run: |
+          set -euo pipefail
+          python3 scripts/test.py --release --features diagnostics | tee /tmp/nucleus-tail/regressions.log
+          python3 -m unittest discover -s tests_py 2>&1 | tee /tmp/nucleus-tail/python-tests.log
+      - name: Retrieve exact registered Arena corpus
+        run: |
+          set -euo pipefail
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15924656589/zip > /tmp/nucleus-tail/corpus.zip
+          gh api repos/leanprover/lean-kernel-arena-beta/actions/artifacts/15924179460/zip > /tmp/nucleus-tail/site.zip
+          printf '%s  %s\n' 2dd66cf377c1eb2ac33d2afe5e670f5bf7ef429bce1684f7739e92d5925cff6c /tmp/nucleus-tail/corpus.zip 86a04499ec8cdc7645886237e8e2ac52831050dd4687bbfca58be3d73875f8a1 /tmp/nucleus-tail/site.zip | sha256sum -c -
+      - name: Paired baseline and candidate public-launcher replay
+        run: |
+          python3 - <<'PY'
+          import collections, hashlib, io, json, pathlib, subprocess, tarfile, time, zipfile
+          O=pathlib.Path('/tmp/nucleus-tail')
+          def read_zip(name, member):
+              with zipfile.ZipFile(O/name) as z:
+                  assert z.testzip() is None, name
+                  return z.read(member)
+          site=json.loads(read_zip('site.zip','results.json'))
+          assert site['meta']['git_revision']=='13bbd928d03d7e367f5343549c2109cf3765da80'
+          tests={t['name']:t for t in site['tests']}
+          def check(mode, raw):
+              start=time.monotonic()
+              try:
+                  p=subprocess.run(['python3',str(O/mode/'arena.py')], input=raw, capture_output=True, timeout=120)
+                  return dict(exit=p.returncode, seconds=time.monotonic()-start, stderr=p.stderr.decode(errors='replace')[-4000:])
+              except subprocess.TimeoutExpired as e:
+                  return dict(exit=124,seconds=time.monotonic()-start,stderr=(e.stderr or b'').decode(errors='replace')[-4000:])
+          rows=[]
+          with tarfile.open(fileobj=io.BytesIO(read_zip('corpus.zip','lean-arena-tests.tar.gz'))) as tar:
+              with (O/'rows.jsonl').open('w') as f:
+                  for member in tar:
+                      if not member.isfile() or not member.name.endswith('.ndjson'):continue
+                      name=member.name.split('/',1)[1].removesuffix('.ndjson')
+                      raw=tar.extractfile(member).read()
+                      sha=hashlib.sha256(raw).hexdigest()
+                      assert sha==tests[name]['sha256'],name
+                      # Alternate paired order to reduce systematic warm-up bias.
+                      modes=('base','candidate') if len(rows)%2==0 else ('candidate','base')
+                      pair={mode:check(mode,raw) for mode in modes}
+                      row=dict(name=name,sha256=sha,expected=tests[name]['outcome'],**pair)
+                      rows.append(row);f.write(json.dumps(row)+'\n');f.flush()
+                      if pair['base']['exit']!=pair['candidate']['exit']:
+                          print('CHANGE',name,pair['base']['exit'],pair['candidate']['exit'],flush=True)
+          assert len(rows)==371==len({r['name'] for r in rows})
+          def count(mode):return dict(collections.Counter(r[mode]['exit'] for r in rows))
+          def wrong(mode):return [r['name'] for r in rows if (r[mode]['exit']==0 and r['expected']=='reject') or (r[mode]['exit']==1 and r['expected']=='accept')]
+          lost=[r['name'] for r in rows if r['base']['exit'] in (0,1) and r['candidate']['exit']!=r['base']['exit']]
+          gain=[r['name'] for r in rows if r['base']['exit']==2 and (r['candidate']['exit'],r['expected']) in ((0,'accept'),(1,'reject'))]
+          errors=[(r['name'],mode,r[mode]['exit']) for r in rows for mode in ('base','candidate') if r[mode]['exit'] not in (0,1,2)]
+          summary=dict(baseline=count('base'),candidate=count('candidate'),lost=lost,gains=gain,wrong_baseline=wrong('base'),wrong_candidate=wrong('candidate'),errors=errors,
+              wall_seconds={mode:sum(r[mode]['seconds'] for r in rows) for mode in ('base','candidate')},
+              scope='Exact downloadable official roster, not the full deployed Arena. Wall time is diagnostic, not rank.')
+          (O/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+          print('SUMMARY',json.dumps(summary),flush=True)
+          assert summary['baseline']=={0:159,1:95,2:117},summary
+          assert not lost and not summary['wrong_baseline'] and not summary['wrong_candidate'] and not errors,summary
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-projection-tail-qualification
+          path: |
+            /tmp/nucleus-tail/*.txt
+            /tmp/nucleus-tail/*.sha256
+            /tmp/nucleus-tail/*.patch
+            /tmp/nucleus-tail/*.log
+            /tmp/nucleus-tail/*.json
+            /tmp/nucleus-tail/*.jsonl
+          retention-days: 60
+  fresh-nightly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Build exact checker and candidate
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/nucleus-tail-fresh/{base,candidate}/target/release
+          test "$(git rev-parse ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7:src)" = "$(git rev-parse HEAD:src)"
+          git diff --exit-code ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7 HEAD -- src Cargo.toml Cargo.lock arena.py arena-flags.json evidence tests tests_py
+          python3 scripts/verify_source_import.py
+          git rev-parse HEAD > /tmp/nucleus-tail-fresh/harness.txt
+          git rev-parse ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7:src > /tmp/nucleus-tail-fresh/base-tree.txt
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/nucleus-tail-fresh/base/
+          cp target/release/metatron-kernel /tmp/nucleus-tail-fresh/base/target/release/
+          python3 research/projection-tail-overlay.py
+          git diff -- src > /tmp/nucleus-tail-fresh/candidate.patch
+          cargo build --locked --release --features diagnostics
+          cp arena.py arena-flags.json /tmp/nucleus-tail-fresh/candidate/
+          cp target/release/metatron-kernel /tmp/nucleus-tail-fresh/candidate/target/release/
+          sha256sum /tmp/nucleus-tail-fresh/{base,candidate}/target/release/metatron-kernel arena.py arena-flags.json > /tmp/nucleus-tail-fresh/binary.sha256
+      - name: Install the nightly containing the upstream changes
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:nightly-2026-12-08
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Verify toolchain ancestry and actual exporter path
+        run: |
+          set -euo pipefail
+          O=/tmp/nucleus-tail-fresh
+          lean --version | tee "$O/lean-version.txt"
+          SHA=$(sed -nE 's/.*commit ([0-9a-f]{40}).*/\1/p' "$O/lean-version.txt")
+          test -n "$SHA"
+          for base in 66a0903c4c453f69f8614e48bc4380445bcc422b f204aa243d27b3e498d4ae403d7dbf9b57f7ce99; do
+            status=$(gh api "repos/leanprover/lean4/compare/$base...$SHA" --jq .status)
+            printf '%s %s %s\n' "$base" "$SHA" "$status" >> "$O/ancestry.txt"
+            test "$status" = ahead || test "$status" = identical
+          done
+          EX=$(elan which leanexport)
+          test -x "$EX"
+          echo "LEANEXPORT=$EX" >> "$GITHUB_ENV"
+          printf '%s\n' "$EX" > "$O/exporter-path.txt"
+          curl -fsSL https://raw.githubusercontent.com/leanprover/lean4/66a0903c4c453f69f8614e48bc4380445bcc422b/tests/elab_bench/kernel_whnf_core_proj_chain.lean > "$O/UpstreamBenchmark.lean"
+          test "$(git hash-object "$O/UpstreamBenchmark.lean")" = 1c600e38c4b716cc3e50c79a068ba9ac7ecdd271
+      - name: Execute original upstream benchmark
+        run: |
+          set -euo pipefail
+          TEST_BENCH=1 lean /tmp/nucleus-tail-fresh/UpstreamBenchmark.lean | tee /tmp/nucleus-tail-fresh/upstream-benchmark.log
+      - name: Export valid projection and arithmetic proofs and fresh Init
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess,time
+          O=pathlib.Path('/tmp/nucleus-tail-fresh')
+          folder=O/'cases';folder.mkdir()
+          exporter=os.environ['LEANEXPORT']
+          def run(args, cwd, logfile, limit=120, out=None, env=None):
+              started=time.monotonic()
+              with open(logfile,'wb') as err:
+                  try:
+                      p=subprocess.run(args,cwd=cwd,stdout=out if out is not None else err,stderr=err,env=env,timeout=limit)
+                      return p.returncode,round(time.monotonic()-started,6)
+                  except subprocess.TimeoutExpired:
+                      return 124,round(time.monotonic()-started,6)
+          prefix=(O/'UpstreamBenchmark.lean').read_text().split('meta def runBench',1)[0]
+          # Remove module visibility syntax for the derivative, not the upstream run.
+          prefix=prefix.replace('module\npublic import Lean\npublic meta import Lean','import Lean')
+          cases=[]
+          for n in (8,32,128):
+              cases.append((f'projection_{n}',prefix+f'\n theorem projection_case : (run {n} ⟨7, []⟩).memory.sum = 7 * {n} := by decide\n','projection_case'))
+          for bits in (64,256,512,1024):
+              a=2**bits-1;b=2**(bits//2)+1
+              cases.append((f'arithmetic_{bits}',f'theorem arithmetic_case : ({a} : Nat) * {b} = {a*b} := by decide\n','arithmetic_case'))
+          rows=[]
+          for name,source,decl in cases:
+              d=folder/name;d.mkdir();(d/'Case.lean').write_text(source)
+              lean,sec=run(['lean','-o','Case.olean','Case.lean'],d,d/'lean.log')
+              row=dict(name=name,lean=lean,lean_seconds=sec)
+              if lean==0:
+                  path=d/'case.ndjson'
+                  with path.open('wb') as f:
+                      export,t=run([exporter,'Case','--',decl],d,d/'export.log',out=f,env=dict(os.environ,LEAN_PATH=str(d)))
+                  row.update(export=export,export_seconds=t)
+                  if export==0 and path.stat().st_size:
+                      raw=path.read_bytes()
+                      meta=json.loads(raw.splitlines()[0])['meta']
+                      row.update(sha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw),metadata=meta)
+                      for mode in ('base','candidate'):
+                          with path.open('rb') as f:
+                              t0=time.monotonic()
+                              try:
+                                  p=subprocess.run(['python3',str(O/mode/'arena.py')],stdin=f,capture_output=True,timeout=120)
+                                  row[mode]=p.returncode
+                                  (d/(mode+'.log')).write_bytes(p.stderr)
+                              except subprocess.TimeoutExpired:row[mode]=124
+                              row[mode+'_seconds']=time.monotonic()-t0
+              rows.append(row);print(json.dumps(row),flush=True)
+          # Fresh Init is independently accounted for even if the byte allowance declines.
+          init=O/'Init.ndjson'
+          with init.open('wb') as f:
+              rc,t=run([exporter,'Init'],folder,O/'Init-export.log',out=f)
+          init_row=dict(name='Init',export=rc,seconds=t,bytes=init.stat().st_size)
+          if rc==0 and init.stat().st_size:
+              with init.open('rb') as f:
+                  init_row['metadata']=json.loads(f.readline())['meta']
+              with init.open('rb') as f:init_row['sha256']=hashlib.file_digest(f,'sha256').hexdigest()
+              for mode in ('base','candidate'):
+                  with init.open('rb') as f:
+                      try:
+                          p=subprocess.run(['python3',str(O/mode/'arena.py')],stdin=f,capture_output=True,timeout=120)
+                          init_row[mode]=p.returncode
+                          (O/('Init-'+mode+'.log')).write_bytes(p.stderr)
+                      except subprocess.TimeoutExpired:init_row[mode]=124
+          rows.append(init_row);print(json.dumps(init_row),flush=True)
+          (O/'fresh-summary.json').write_text(json.dumps(rows,indent=2)+'\n')
+          init.unlink()
+          # Lean compilation or export failures are explicit incomplete evidence, not
+          # successful checks. Valid native proofs must never produce REJECT or ERROR.
+          assert all(r.get('lean')==0 and r.get('export')==0 and r.get('base') in (0,2) and r.get('candidate') in (0,2) for r in rows[:-1]),rows
+          assert all(r['base']!=0 or r['candidate']==0 for r in rows[:-1]),rows
+          assert init_row.get('export')==0 and init_row.get('base') in (0,2) and init_row.get('candidate') in (0,2),init_row
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nucleus-fresh-nightly-compatibility
+          path: |
+            /tmp/nucleus-tail-fresh/*.txt
+            /tmp/nucleus-tail-fresh/*.sha256
+            /tmp/nucleus-tail-fresh/*.patch
+            /tmp/nucleus-tail-fresh/*.log
+            /tmp/nucleus-tail-fresh/*.json
+            /tmp/nucleus-tail-fresh/*.lean
+            /tmp/nucleus-tail-fresh/cases/
+          retention-days: 60
