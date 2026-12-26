@@ -1,0 +1,47 @@
+name: Projection information
+on:
+  push:
+    branches: [qualification/proof-information-20261226]
+    paths: ['information/**', '.github/workflows/projection.yml']
+permissions:
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.38.0-rc1
+          cd information
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          lean -DwarningAsError=true Minimum.lean
+          lean -DwarningAsError=true Probe.lean > fresh
+          diff -u observations fresh
+          python3 discover.py
+          git diff --exit-code -- minimum.json Discovered.lean
+          lean -DwarningAsError=true Discovered.lean
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: metalogiclabs/mathgraph-lean-kernel
+          ref: 9c8845cfa78ea2a81be54e6e8754161a38a7fa1c
+          path: flash
+      - uses: actions/checkout@v4
+        with:
+          ref: ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7
+          path: nucleus
+      - run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 build --release --locked --manifest-path nucleus/Cargo.toml --features diagnostics
+          cargo +1.99.1 build --release --locked --manifest-path flash/Cargo.toml
+          cd information
+          python3 native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native
+          path: information/native.jsonl
