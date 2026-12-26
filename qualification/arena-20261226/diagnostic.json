@@ -1,0 +1,1 @@
+{"sha256": "69b9d2463f562f5aef126a74b64629fe55922370edccbbf00540c9c25a46c290", "address_limit": 8380160000, "code": -6, "peak_rss_kib": 7425688, "seconds": 106.29611672499993, "message": "memory allocation of 632 bytes failed\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"}
