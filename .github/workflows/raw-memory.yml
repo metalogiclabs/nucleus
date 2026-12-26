@@ -1,0 +1,67 @@
+name: Bounded Nucleus direct diagnostic
+on:
+  push:
+    branches: [qualification/proof-information-20261226]
+    paths: [.github/workflows/raw-memory.yml]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 155
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [mathlib]
+    env:
+      SUITE: ${{ matrix.suite }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7
+          path: nucleus
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover/lean-kernel-arena
+          ref: b8e94ca57517df641e93082d24345ced72e5d009
+          path: arena
+      - name: Build locked binaries
+        run: |
+          mkdir receipts
+          for d in nucleus arena; do git -C "$d" rev-parse HEAD; done | tee receipts/sources
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 build --release --locked --manifest-path nucleus/Cargo.toml --features diagnostics
+          sha256sum nucleus/target/release/metatron-kernel | tee receipts/binaries
+      - name: Regenerate exports
+        working-directory: arena
+        run: |
+          python3 -m venv ../venv
+          ../venv/bin/pip install jinja2 jsonschema markdown pyyaml
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          if [ "$SUITE" = small ]; then set -- --skip-ci; else set -- "$SUITE"; fi
+          ../venv/bin/python lka.py build-test "$@"
+      - name: Bound the raw process and record its outcome separately
+        run: |
+          ulimit -c 0
+          python3 -u - <<'PY'
+          import os, subprocess, json, hashlib, resource, time
+          with open('arena/_build/tests/mathlib.ndjson','rb') as f:
+              digest=hashlib.file_digest(f,'sha256').hexdigest()
+              assert digest=='69b9d2463f562f5aef126a74b64629fe55922370edccbbf00540c9c25a46c290'
+              f.seek(0)
+              flags=json.load(open('nucleus/arena-flags.json'))
+              limit=min(10*1024**3,os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')//2)
+              start=time.monotonic()
+              p=subprocess.run(['prlimit',f'--as={limit}','nucleus/target/release/metatron-kernel'],stdin=f,env=dict(os.environ,**flags),capture_output=True,timeout=900)
+              row=dict(sha256=digest,address_limit=limit,code=p.returncode,peak_rss_kib=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,seconds=time.monotonic()-start,message=p.stderr[-500:].decode(errors='replace'))
+              print(row)
+              json.dump(row,open('receipts/diagnostic.json','w'))
+              assert p.returncode==0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-memory
+          path: receipts
