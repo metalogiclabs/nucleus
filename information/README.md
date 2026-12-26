@@ -5,6 +5,7 @@ Run with Lean 4.38.0-rc1 and Python 3.11 or newer.
     lean -DwarningAsError=true Minimum.lean
     lean -DwarningAsError=true Probe.lean > fresh
     diff -u observations fresh
+    lean -DwarningAsError=true --run Support.lean
     python3 discover.py
     lean -DwarningAsError=true Discovered.lean
 
@@ -19,3 +20,5 @@ Minimum.lean proves a general separation equivalence and the exact three-field r
 Discovered.lean checks the recorded truth tables and generated predictions using decide. The bit-vector sufficiency and lower-bound proofs use bv_decide and trust Lean's native certificate reduction. The axiom audits are printed separately. The general projection theorem has no such dependency. An independent Python search checks the minima by partitioning. Probe.lean compares the tables with Lean's actual kernel. This linkage is experimental.
 
 The native workflow independently writes the same simple terms in the common subset of the two export formats. The inputs are synthetic. Declines are recorded separately. The Arena replay uses unmodified checker sources and separately regenerated official inputs. Passing the projection workflow does not constitute Arena qualification.
+
+Support.lean proves that the executable fixed-coordinate search returns a sufficient set contained in every sufficient set for any total decision function on a complete finite product. It replays both tables independently of the Python solver. The theorem assumes every combination is admissible and available. For correlated fields, two different sufficient sets may be incomparable. Use the separation test in Minimum.lean over admissible pairs in that case. Neither theorem establishes sufficiency for unseen proof formats.

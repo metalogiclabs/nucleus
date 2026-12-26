@@ -18,6 +18,7 @@ jobs:
           lean -DwarningAsError=true Minimum.lean
           lean -DwarningAsError=true Probe.lean > fresh
           diff -u observations fresh
+          lean -DwarningAsError=true --run Support.lean
           python3 discover.py
           git diff --exit-code -- minimum.json Discovered.lean
           lean -DwarningAsError=true Discovered.lean
