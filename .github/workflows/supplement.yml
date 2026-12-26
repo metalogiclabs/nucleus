@@ -1,0 +1,110 @@
+name: Cedar and omitted performance case
+on:
+  push:
+    branches: [qualification/proof-information-20261226]
+    paths: [.github/workflows/supplement.yml]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 155
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [cedar, perf/gf3-matrix-product]
+    env:
+      SUITE: ${{ matrix.suite }}
+      RUST_MIN_STACK: '67108864'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ae088a86a40fcd7ad20e9cc2fed8c7c24e8a5da7
+          path: nucleus
+      - uses: actions/checkout@v4
+        with:
+          repository: metalogiclabs/mathgraph-lean-kernel
+          ref: 9c8845cfa78ea2a81be54e6e8754161a38a7fa1c
+          path: flash
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover/lean-kernel-arena
+          ref: b8e94ca57517df641e93082d24345ced72e5d009
+          path: arena
+      - name: Build locked binaries
+        run: |
+          mkdir receipts
+          for d in flash nucleus arena; do git -C "$d" rev-parse HEAD; done | tee receipts/sources
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 build --release --locked --manifest-path nucleus/Cargo.toml --features diagnostics
+          cargo +1.99.1 build --release --locked --manifest-path flash/Cargo.toml
+          sha256sum flash/target/release/sokonanoda nucleus/target/release/metatron-kernel | tee receipts/binaries
+      - name: Regenerate exports
+        working-directory: arena
+        run: |
+          python3 -m venv ../venv
+          ../venv/bin/pip install jinja2 jsonschema markdown pyyaml
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          if [ "$SUITE" = small ]; then set -- --skip-ci; else set -- "$SUITE"; fi
+          sed -i "s/run_cmd(pre_build, cwd=work_dir, shell=True/run_cmd(['bash', '-c', pre_build], cwd=work_dir, shell=False/g" lka.py
+          ../venv/bin/python lka.py build-test "$@"
+      - name: Compare each process with the prescribed outcome
+        if: always()
+        run: |
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import os,json,subprocess,time,hashlib,collections
+          suite=os.environ['SUITE']
+          cases=sorted(Path('arena/_build/tests').rglob('*.stats.json'))
+          assert cases
+          counts=collections.Counter()
+          flags=json.load(open('nucleus/arena-flags.json'))
+          try:
+              import urllib.request
+              data=json.load(urllib.request.urlopen('https://arena.lean-lang.org/results.json',timeout=30))
+              official={x['name']:x['sha256'] for x in data['tests']}
+              print(data['meta'],len(official))
+          except Exception as e:
+              print(e)
+              official={}
+          for f in cases:
+              t=json.load(open(f))
+              name=t['name']
+              p=Path(str(f).removesuffix('.stats.json')+'.ndjson')
+              with p.open('rb') as inp: digest=hashlib.file_digest(inp,'sha256').hexdigest()
+              assert digest==t['sha256']
+              commands={'Flash':['flash/target/release/sokonanoda','--stdin','--nat-extension','--string-extension','--axiom-allow-all','-j','2'],'Nucleus':['python3','nucleus/arena.py']}
+              if name=='mathlib': commands['Nucleus-direct']=['nucleus/target/release/metatron-kernel']
+              for label,cmd in commands.items():
+                  start=time.monotonic()
+                  with p.open('rb') as inp:
+                      try:
+                          r=subprocess.run(cmd,stdin=inp,env=dict(os.environ,**flags) if label=='Nucleus-direct' else None,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=t.get('timeout') or 240)
+                          code=r.returncode
+                          msg=r.stdout[-450:].decode(errors='replace')
+                      except subprocess.TimeoutExpired:
+                          code=-999
+                          msg='timeout'
+                  verdict={0:'accept',1:'reject',2:'decline',-999:'timeout'}.get(code,'error')
+                  exp=t.get('outcome')
+                  status=verdict if code not in (0,1) else ('either' if exp=='either' else 'correct' if exp==verdict else 'wrong')
+                  counts[label,status]+=1
+                  row=dict(name=name,checker=label,expected=exp,code=code,status=status,bytes=p.stat().st_size,sha256=digest,match=official.get(name)==digest,seconds=round(time.monotonic()-start,3),message=msg)
+                  with open('receipts/results.jsonl','a') as out: print(json.dumps(row),file=out)
+                  if suite!='small' or status in ['wrong','error']: print(row)
+          print(counts)
+          if suite=='small':
+              big=set('mathlib init std cedar con-leche cslib reachability navier-stokes-euler'.split())
+              seen={json.load(open(f))['name'] for f in cases}
+              print('missing',set(official)-big-seen)
+              assert seen==set(official)-big
+          else: assert len(cases)==1 and name==suite
+          assert all(json.loads(line)['match'] for line in open('receipts/results.jsonl'))
+          assert all(k in ('correct','either') for _,k in counts)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: supplemental-${{ strategy.job-index }}
+          path: receipts
