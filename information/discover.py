@@ -21,7 +21,33 @@ def discover(rows):
     witnesses={i:next((x,x^(1<<i)) for x in rows if 1<<i in edges[x])
                for i in range(len(rows).bit_length()-1) if fixed>>i&1}
     assert all(consistent(fixed,x) for x in rows)
-    return dict(fixed=fixed,forced=witnesses,local=local)
+    # Synthesize a decision tree whose *executed* path is optimal for every x.
+    # A certificate chosen after inspecting the whole word need not do this.
+    def search(xs,seen):
+        if len({rows[x] for x in xs})==1:
+            return rows[xs[0]]
+        candidates=[i for i in witnesses if not seen>>i&1]
+        for i in candidates:
+            nxt=seen|1<<i
+            if not all(any((m&nxt)==nxt and m.bit_count()==local[x].bit_count()
+                           and all(m&e for e in edges[x]) for m in masks) for x in xs):
+                continue
+            kids=[search([x for x in xs if x>>i&1==b],nxt) for b in range(2)]
+            if None not in kids: return [i,*kids]
+        return None
+    tree=search(list(rows),0)
+    assert tree is not None
+    for x in rows:
+        node=tree
+        seen=0
+        while isinstance(node,list):
+            i,z,o=node
+            assert not seen>>i&1
+            seen|=1<<i
+            node=o if x>>i&1 else z
+        assert node==rows[x] and seen.bit_count()==local[x].bit_count()
+        local[x]=seen
+    return dict(fixed=fixed,forced=witnesses,local=local,adaptive=tree)
 
 data={2:{},3:{}}
 for line in Path('observations').read_text().splitlines():
@@ -63,15 +89,22 @@ for n,rows in data.items():
         choices.append(d)
         needs={(x,m) for x,m in needs if d&m or rows[x]==rows[x^d]}
     print('lower bound perturbations',choices)
+    def emit(t,m=0,predict=False):
+        if isinstance(t,int): return str(bool(t)).lower() if predict else val(m)
+        i,z,o=t
+        return f'(if x[{i}] then {emit(o,m|1<<i,predict)} else {emit(z,m|1<<i,predict)})'
     out.extend([f'namespace Case{n}',f'abbrev W := BitVec {w}',
         'def verdict (x : W) : Bool := '+tree({x:str(bool(v)).lower() for x,v in rows.items()},set(range(w))),
-        'def plan (x : W) : W := '+tree({x:val(v) for x,v in a['local'].items()},set(range(w))),
+        'def plan (x : W) : W := '+emit(a['adaptive']),
+        'def predict (x : W) : Bool := '+emit(a['adaptive'],predict=True),
+        'theorem predicts : ('+' ∧\n  '.join(f'predict {val(x)} = {str(bool(rows[x])).lower()}' for x in sorted(rows))+') := by decide',
+        '#print axioms predicts',
         'def cost (x : W) : BitVec 4 := '+cost('x'),
         'def fixed : W := '+val(a['fixed']),
         'def EnoughAt (x m : W) := ∀ y : W, x &&& m = y &&& m → verdict x = verdict y',
         'theorem table : ('+' ∧\n  '.join(f'verdict {val(x)} = {str(bool(rows[x])).lower()}' for x in sorted(rows))+') := by decide',
         'theorem sufficient (x : W) : EnoughAt x (plan x) ∧ EnoughAt x fixed := by',
-        '  constructor <;> intro y h <;> unfold plan fixed verdict at * <;> bv_decide'.replace('unfold plan fixed verdict at *','simp only [plan, fixed, verdict] at *'),
+        '  constructor <;> intro y h <;> simp only [plan, fixed, verdict] at * <;> bv_decide',
         'theorem minimum (x m : W) (h : EnoughAt x m) : cost (plan x) ≤ cost m := by'])
     out.extend(f'  have p{i} := h (x ^^^ {val(d)})' for i,d in enumerate(choices))
     out.extend(['  clear h','  simp only [plan, cost, verdict] at *','  bv_decide',

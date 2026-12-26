@@ -39,3 +39,6 @@ with open('native.jsonl','w') as out:
                 print(json.dumps([n,w,version,checker,expected,rc,status,p.stderr.decode(errors='replace')[:200]]),file=out)
 print(counts)
 assert not any(status in ['wrong','error'] for _,_,status in counts)
+assert sum(counts.values())==1280
+assert counts['3.1.0','Flash','correct']==320
+assert counts['3.2.0','Nucleus','correct']>=160
